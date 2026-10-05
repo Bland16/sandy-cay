@@ -31,6 +31,9 @@ function suggestCfg(config) {
     // stacks. A claim about how rest has been landing needs rest to have been
     // rated more than once.
     restFlatMin: s.restFlatMin ?? 3,
+    // How many of the picks may be todos when the list is MIXED (the todos
+    // filter lifts it). See the note where it is applied.
+    todoCap: s.todoCap ?? 2,
     coldStart: (config && config.coldStartRatings) ?? 10,
     // ⚠️ ONE NUMBER FOR "LATELY", read from the same place the report reads it.
     // `recentDays` was 14 and `coldStart` is 10 — ten ratings inside a fortnight,
@@ -296,7 +299,31 @@ export function suggestActivities(schedule, now = new Date(), opts = {}) {
     || y.score - x.score
     || x.activity.label.localeCompare(y.activity.label)
   ));
-  const top = ranked.slice(0, limit);
+  // ⚠️ AT MOST `todoCap` TODOS IN A MIXED LIST. Due and overdue todos sort
+  // first and stay there until done, so five of them took all five places and
+  // the library was gone until they were cleared — a backlog deciding that
+  // nothing restful could be offered. Two are lifted; the rest are one tap
+  // away behind the todos filter, which is not capped. If the library cannot
+  // fill the remaining places, the held-back todos do: a short list is never
+  // left short to honour a cap.
+  let top;
+  if (todosOnly) {
+    top = ranked.slice(0, limit);
+  } else {
+    top = [];
+    const held = [];
+    let todoCount = 0;
+    for (const r of ranked) {
+      if (top.length >= limit) break;
+      if (r.isTodo && todoCount >= cfg.todoCap) { held.push(r); continue; }
+      if (r.isTodo) todoCount += 1;
+      top.push(r);
+    }
+    for (const r of held) {
+      if (top.length >= limit) break;
+      top.push(r);
+    }
+  }
   // `limit > 1`: with a single place, keeping it for a todo would mean the best
   // activity is never the answer at all.
   if (!todosOnly && limit > 1 && !top.some((r) => r.isTodo)) {

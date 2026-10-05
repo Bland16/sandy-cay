@@ -79,6 +79,31 @@ describe('the picker\'s rules (core)', () => {
     expect(picks.slice(2).every((p) => !p.isTodo)).toBe(true);
   });
 
+  it('⚠️ a backlog does not take every place: two todos are lifted, the library keeps the rest', () => {
+    // Seven overdue todos filled all five, and the library vanished until they
+    // were cleared.
+    const s = bigLibrary();
+    for (let i = 1; i <= 7; i += 1) s.addTodo({ label: `Overdue ${i}`, deadline: `2026-07-0${i}` });
+    const picks = s.suggestActivities(NOW, { opening: opening(45), limit: 5 });
+
+    expect(picks.map((p) => (p.isTodo ? p.activity.label : 'activity')))
+      .toEqual(['Overdue 1', 'Overdue 2', 'activity', 'activity', 'activity']);
+    // The filter is how you reach the rest, and it is not capped.
+    const only = s.suggestActivities(NOW, { opening: opening(45), limit: 5, todosOnly: true });
+    expect(only.map((p) => p.activity.label)).toEqual(['Overdue 1', 'Overdue 2', 'Overdue 3', 'Overdue 4', 'Overdue 5']);
+  });
+
+  it('but a cap never leaves the list short: with a small library the other todos fill in', () => {
+    const s = new Schedule({ config: wideCfg() });
+    const b = s.addBucket({ label: 'Rest', tags: ['rest'] });
+    s.addActivity({ bucketId: b.id, label: 'Read', tags: ['rest'], durationMin: 15, durationMax: 45 });
+    for (let i = 1; i <= 4; i += 1) s.addTodo({ label: `Todo ${i}`, deadline: `2026-07-0${i}` });
+    const picks = s.suggestActivities(NOW, { opening: opening(45), limit: 5 });
+
+    expect(picks).toHaveLength(5);
+    expect(picks.map((p) => p.activity.label)).toEqual(['Todo 1', 'Todo 2', 'Read', 'Todo 3', 'Todo 4']);
+  });
+
   it('the lift is not a score: a due todo\'s score is what an undated one\'s would be', () => {
     const s = bigLibrary();
     const a = s.addTodo({ label: 'A', deadline: TODAY, tags: ['work'] });
