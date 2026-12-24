@@ -301,16 +301,11 @@ describe('two devices', () => {
     expect(b.sched.todos).toHaveLength(0);
     expect(b.sched.tasks.map((t) => t.title)).toEqual(['Return library books']);
 
-    expect(await quietPass(a)).toEqual([]);
-    // B took the TASK in from the calendar, and a task (unlike a todo) is only
-    // recorded as synced once it has been echoed back up — existing behaviour,
-    // see `recordLocalHalf`. So B's next pass may patch that task once. What
-    // must not happen is any write to a TODO, and it must then go quiet.
-    expect((await quietPass(b)).filter(([, kind]) => kind === 'todo')).toEqual([]);
-    expect(await quietPass(b)).toEqual([]);
-    await a.sync();
+    // Nobody writes anything after that — including B, which took the new TASK
+    // in for the first time and no longer echoes it back up to say so.
     expect(await quietPass(a)).toEqual([]);
     expect(await quietPass(b)).toEqual([]);
+    expect(await quietPass(a)).toEqual([]);
     expect(a.sched.todos).toHaveLength(0);
     expect(b.sched.todos).toHaveLength(0);
     expect(todoEvents()).toHaveLength(0);
@@ -497,6 +492,116 @@ describe('bug-check, 2026-10-04', () => {
     // The task's deletion still reaches B; only the corrupt todo is left alone.
     expect(b.sched.tasks).toHaveLength(0);
     expect(calendar.some((e) => e.id === 'ev-bad')).toBe(true);
+  });
+});
+
+describe('⚠️ the same gap, for tasks, day notes and blocked days', () => {
+  // An item taken in from the calendar for the FIRST time had no sync entry
+  // until a later pass echoed it back up. Deleted on the other device in those
+  // few seconds, "here, not there, no entry" was CREATE: it came back. The
+  // devices below sync ONCE each, so B never gets its echo pass — which is the
+  // window, held open.
+  const dayEvents = (kind) => calendar.filter((e) => kindOfEvent(e) === kind);
+
+  it('a TASK deleted on A right after B first received it stays deleted', async () => {
+    const a = await device();
+    const b = await device();
+    const task = a.sched.addFlexible({ title: 'Read chapter 4', startTime: D(15, 9), endTime: D(15, 10) });
+    await a.sync();
+    await b.sync();
+    expect(b.sched.tasks).toHaveLength(1);
+
+    a.sched.removeTask(task.id);
+    await a.sync();
+    await b.sync();
+
+    expect(b.sched.tasks).toHaveLength(0);
+    expect(taskEvents()).toHaveLength(0);
+  });
+
+  it('a DAY NOTE likewise', async () => {
+    const a = await device();
+    const b = await device();
+    const note = a.sched.addDayNote({ label: 'Mum visiting', from: '2026-10-03', to: '2026-10-03' });
+    await a.sync();
+    await b.sync();
+    expect(b.sched.dayNotes).toHaveLength(1);
+
+    a.sched.removeDayNote(note.id);
+    await a.sync();
+    await b.sync();
+
+    expect(b.sched.dayNotes).toHaveLength(0);
+    expect(dayEvents('daynote')).toHaveLength(0);
+  });
+
+  it('and a BLOCKED DAY', async () => {
+    const a = await device();
+    const b = await device();
+    a.sched.blockDay(new Date(2026, 11, 24));
+    await a.sync();
+    await b.sync();
+    expect(b.sched.blockedDays).toEqual(['2026-12-24']);
+
+    a.sched.unblockDay(new Date(2026, 11, 24));
+    await a.sync();
+    await b.sync();
+
+    expect(b.sched.blockedDays).toEqual([]);
+    expect(dayEvents('blocked')).toHaveLength(0);
+  });
+
+  it('a task received for the first time is not echoed back up', async () => {
+    const a = await device();
+    const b = await device();
+    a.sched.addFlexible({ title: 'Read chapter 4', startTime: D(15, 9), endTime: D(15, 10) });
+    await a.sync();
+    await b.sync();
+    expect(await quietPass(b)).toEqual([]);
+    expect(await quietPass(a)).toEqual([]);
+  });
+
+  it('but an EDIT received from the other device still is, once — and then it is quiet', async () => {
+    // Deliberately kept: the echo re-encodes an event a person may have changed
+    // by hand in Google, so its payload agrees again with what was adopted.
+    const a = await device();
+    const b = await device();
+    const task = a.sched.addFlexible({ title: 'Read chapter 4', startTime: D(15, 9), endTime: D(15, 10) });
+    await a.sync();
+    await b.sync();
+
+    a.sched.updateTask(task.id, { title: 'Read chapter 5' });
+    await a.sync();
+    await b.sync();
+    expect(b.sched.tasks[0].title).toBe('Read chapter 5');
+
+    expect((await quietPass(b)).map(([op, kind]) => `${op} ${kind}`)).toEqual(['patch task']);
+    expect(await quietPass(b)).toEqual([]);
+    await a.sync();
+    expect(await quietPass(a)).toEqual([]);
+    expect(a.sched.tasks[0].title).toBe('Read chapter 5');
+  });
+
+  it('⚠️ a local delete forgets the entry — so the same id coming back is taken in, not removed', async () => {
+    // Task ids are a per-page-load counter, and two devices do mint the same
+    // one. A stale entry said "synced before" about an id that was gone here,
+    // and its return read as "deleted here since": removed from the calendar.
+    const a = await device();
+    const b = await device();
+    const first = a.sched.addFlexible({ title: 'Gym', startTime: D(15, 9), endTime: D(15, 10) });
+    await a.sync();
+    await b.sync();
+    a.sched.removeTask(first.id);
+    await a.sync();
+    await b.sync();
+    expect(b.sched.tasks).toHaveLength(0);
+
+    a.sched.addFlexible({ id: first.id, title: 'Gym again', startTime: D(16, 9), endTime: D(16, 10) });
+    await a.sync();
+    await b.sync();
+
+    expect(taskEvents().map((e) => e.summary)).toHaveLength(1);
+    expect(b.sched.tasks.map((t) => t.title)).toEqual(['Gym again']);
   });
 });
 

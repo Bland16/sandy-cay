@@ -377,12 +377,25 @@ export function advanceState(state, applied, now) {
  * when revival normalises a field, and hashing the arrival would read the
  * difference as a local edit on the next pass.
  *
- * Used by the todo slice. Tasks and day notes still take the echo.
+ * `onlyNew` records an adoption ONLY where there was no entry at all — which
+ * is the whole of the re-create window: an item already known is correctly read
+ * as "deleted elsewhere" when its event goes missing. Tasks, day notes and
+ * blocked days use it, so an EDIT adopted from the calendar still echoes back up
+ * once, exactly as before. That echo is not waste for a task: it re-encodes an
+ * event a person changed by hand in Google, so the payload and every part of a
+ * multi-part task agree again with what was adopted. Todos, single events that
+ * decode exactly, record every adoption and never echo.
+ *
+ * ⚠️ AND A LOCAL DELETE FORGETS THE ENTRY. Left behind, it said "synced before"
+ * about an id that no longer existed here — so the same id appearing in the
+ * calendar again (ids are a per-page-load counter, and two devices do mint the
+ * same one) read as "deleted here since" and was removed from the calendar.
  */
-export function recordLocalHalf(entries, plan, liveById) {
+export function recordLocalHalf(entries, plan, liveById, { onlyNew = false } = {}) {
   const out = { ...entries };
   for (const id of plan.deleteLocal || []) delete out[id];
   for (const adopted of plan.adopt || []) {
+    if (onlyNew && out[adopted.id]) continue;
     const live = liveById(adopted.id);
     if (live) out[adopted.id] = { hash: taskHash(live), eventId: null, dirtyAt: 0 };
   }

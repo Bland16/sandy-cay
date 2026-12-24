@@ -690,12 +690,27 @@ export function useGoogleSync({
       // ever this device's own unsaved edit.
       const libHashBefore = stateRef.current.libHash;
       stateRef.current = advanceState(stateRef.current, applied, now());
+      // ⚠️ THE LOCAL HALF TOO, for every collection (`recordLocalHalf`). What was
+      // taken in from the calendar for the FIRST time is recorded as synced now,
+      // not when a later pass echoes it back: until then it read as never-synced,
+      // and if the other device deleted it in those few seconds, "here, not
+      // there, no entry" was CREATE — the deleted task came back.
+      const liveTask = (id) => { const x = sched.tasks.find((k) => k.id === id); return x ? x.toJSON() : null; };
+      const liveNote = (id) => { const x = sched.dayNotes.find((k) => k.id === id); return x ? x.toJSON() : null; };
+      const liveBlocked = (id) => {
+        const day = String(id).replace(/^blocked-/, '');
+        return sched.blockedDays.includes(day) ? blockedRecord(day) : null;
+      };
+      stateRef.current.entries = recordLocalHalf(stateRef.current.entries, plan, liveTask, { onlyNew: true });
       // The two all-day collections keep their own entry maps, advanced by the
       // same rule: what Google CONFIRMED, never what was planned.
-      stateRef.current.noteEntries = advanceState(noteState, noteApplied, now()).entries;
-      stateRef.current.blockedEntries = advanceState(blockedState, blockedApplied, now()).entries;
-      // Todos also record their LOCAL half now, rather than waiting for a later
-      // pass to echo an adopted todo back up — see `recordLocalHalf`.
+      stateRef.current.noteEntries = recordLocalHalf(
+        advanceState(noteState, noteApplied, now()).entries, notePlan, liveNote, { onlyNew: true },
+      );
+      stateRef.current.blockedEntries = recordLocalHalf(
+        advanceState(blockedState, blockedApplied, now()).entries, blockedPlan, liveBlocked, { onlyNew: true },
+      );
+      // Todos record EVERY adoption, edits included, and never echo.
       stateRef.current.todoEntries = recordLocalHalf(
         advanceState(todoState, todoApplied, now()).entries,
         todoPlan,
