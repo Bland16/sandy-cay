@@ -106,6 +106,7 @@ export function dayGaps(schedule, date, weekStartDate = date) {
     .sort((a, b) => a.startTime - b.startTime);
   const gaps = [];
   for (let i = 1; i < dayTasks.length; i += 1) {
+    if (dayTasks[i - 1].travelTo?.id === dayTasks[i].id) continue; // travel and its event are one thing
     gaps.push(Math.max(0, minutesBetween(dayTasks[i - 1].endTime, dayTasks[i].startTime)));
   }
   return gaps;

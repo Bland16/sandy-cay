@@ -195,6 +195,14 @@ describe('the editor', () => {
     edit({ timesFrom: '2027-01-10', timesUntil: '2027-02-10' });
     change('first date (optional)', '2027-03-01');
     expect(screen.getByRole('status').textContent).toBe('Saved once the first date is before the last.');
+    // Half a date reads as '' in a browser, and must not erase the saved one.
+    const until = screen.getByLabelText('last date (optional)');
+    const savedUntil = s.activities[0].timesUntil;
+    Object.defineProperty(until, 'validity', { configurable: true, value: { badInput: true } });
+    fireEvent.change(until, { target: { value: '' } });
+    expect([s.activities[0].timesUntil, screen.getByRole('status').textContent]).toEqual([savedUntil, 'Saved once the date is typed in full.']);
+    delete until.validity;
+    change('last date (optional)', savedUntil);
     change('first date (optional)', '0020-01-01');
     expect(screen.getByRole('status').textContent).toBe('Saved once the year is typed in full.');
     expect([a.timesFrom, a.timesUntil]).toEqual(['2027-01-10', '2027-02-10']);

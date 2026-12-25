@@ -1098,7 +1098,7 @@ function buildRoutines(sched, ws) {
  */
 function buildHorizon(sched, ws, allWeekTasks, now) {
   const todayKey = dateKey(now);
-  const ahead = allWeekTasks.filter((t) => !t.chunking && dateKey(t.startTime) > todayKey);
+  const ahead = allWeekTasks.filter((t) => !t.chunking && !t.travelTo && dateKey(t.startTime) > todayKey);
   if (ahead.length === 0) return null;
 
   const byDay = new Map();
@@ -1155,7 +1155,7 @@ export function buildWrapReport(sched, weekStartDate, now = new Date()) {
   const weekLoad = getWeekLoad(sched, ws);
 
   const accomplished = buildAccomplished(sched, ws, weekTasks);
-  const real = weekTasks.filter((t) => !t.chunking);
+  const real = weekTasks.filter((t) => !t.chunking && !t.travelTo);
 
   // What is still ahead — its own section, in its own tense (F-9, revised).
   // The user's call: *"Does it matter? I think I know the day of week. You can

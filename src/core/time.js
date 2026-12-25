@@ -28,9 +28,9 @@ export function formatHHMM(date) {
 
 /** Return a copy of `date` with seconds & milliseconds set to 0. */
 export function zeroSeconds(date) {
-  const d = new Date(date.getTime());
-  d.setSeconds(0, 0);
-  return d;
+  // Not setSeconds: in the hour that repeats when clocks go back, it reads the
+  // second 01:30 as the first and lands an hour early.
+  return new Date(Math.floor(date.getTime() / MS_PER_MIN) * MS_PER_MIN);
 }
 
 /** Local midnight (00:00:00.000) of the given date's day. */

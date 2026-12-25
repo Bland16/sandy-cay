@@ -14,7 +14,9 @@ import { expandRecurrence } from './recurrence.js';
  */
 export function classifyBlockers(schedule, start, end, { excludeIds = [] } = {}) {
   const protectedTags = schedule.config.protectedTags;
-  const ws = weekStartOf(start);
+  // Every week the span touches, and the one before for a session past midnight.
+  const weeks = [];
+  for (let ws = weekStartOf(addDays(start, -1)); ws < end; ws = addDays(ws, 7)) weeks.push(ws);
   const isInTheWay = (t) => t.startTime.getTime() < end.getTime() && start.getTime() < t.endTime.getTime();
   // Blocking tasks: real tasks + recurrence occurrences for the week.
   const blockers = [];
@@ -27,7 +29,7 @@ export function classifyBlockers(schedule, start, end, { excludeIds = [] } = {})
     // Without this it was evicted and re-placed into the FUTURE — a session you
     // had already declined, put back on your calendar.
     if (t.completion === 'skipped') continue;
-    if (t.recurrence) blockers.push(...expandRecurrence(t, ws).filter((o) => o.completion !== 'skipped' && isInTheWay(o)));
+    if (t.recurrence) blockers.push(...weeks.flatMap((ws) => expandRecurrence(t, ws)).filter((o) => o.completion !== 'skipped' && isInTheWay(o)));
     else if (isInTheWay(t)) blockers.push(t);
   }
   const whyFixed = (t) => {

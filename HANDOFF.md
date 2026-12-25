@@ -15,7 +15,34 @@ work nobody can see, and a handoff describing a world that no longer exists.
 Finishing the write-up is part of the task, not what you do with what is left
 over.
 
-## ▶ REVIVAL (2026-12-24) — READ THIS FIRST
+## ▶ EVENTS AND CARRY FORWARD (2026-12-25) — READ THIS FIRST
+
+Specs: **`design/EVENTS-2026-12.md`** and **`design/CARRY-FORWARD-2026-12.md`**, both approved.
+
+**Reload BOTH devices before using any of this.** An older build strips `outing`, `travelTo`,
+`leftOn` and an activity's new fields from whatever it saves, and its carry forward still moves
+appointments.
+
+| | |
+|---|---|
+| Certain weeks, single dates, first and last dates, open hours, place, notes, travel | `Activity.js`, `timed.js`, `TimesEditor.jsx`, `ActivityEditor.jsx` |
+| An event and its travel, two linked fixed tasks | `outing.js` is the ONLY code that places them |
+| Coming up | `upcomingEvents`, `ComingUp.jsx`, in Something To Do |
+| Carry forward asks first | `carryCandidates` and `applyCarry` in `carryOver.js`, `CarryPanel.jsx` |
+
+**What must not be assumed:**
+
+- Real Google Calendar has not been tried with travel pairs. The sync tests use an in-memory
+  calendar and two devices. `repairAfterSync` runs only when `needsRepair` says so, because
+  changing the schedule starts another sync; `hash: ''` on an entry is what makes it resend.
+- A booking whose travel was deleted on one device while it was edited on another keeps a
+  leftover `outing.travelMin`. Nothing reads it without a travel block.
+- Several moves that fit nowhere, confirmed late on the target week's Sunday, can park past
+  midnight into the next week. They are flagged.
+- Below about an hour, a card is drawn taller than its time, so short travel sits beside its
+  event rather than above it. Zooming in separates them. That is the grid's older rule.
+
+## ▶ REVIVAL (2026-12-24)
 
 Spec: **`design/REVIVAL-2026-12.md`**. Built on the branch `revival-2026-12`,
 merged to `main` on the user's word.

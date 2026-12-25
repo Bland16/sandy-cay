@@ -6,7 +6,7 @@
 import { useState, useEffect, useCallback, useRef, useMemo } from 'react';
 import './ui/styles.css';
 import {
-  weekStart as weekStartOf, addDays, letThemGo, applyCarry, carryCandidates, carryTarget, dateKey, addException, formatHHMM,
+  weekStart as weekStartOf, addDays, zeroSeconds, letThemGo, applyCarry, carryCandidates, carryTarget, dateKey, addException, formatHHMM,
   minutesBetween, sameDay, checkRollover, commitRollover,
   protectTime, clearProtected,
 } from './core/index.js';
@@ -62,7 +62,7 @@ function truncationFor(task, at) {
   const t = at.getTime();
   if (t <= start || t >= end) return null;
   const cut = new Date(Math.max(t, start + MIN_DURATION_MIN * 60000));
-  return cut.getTime() < end ? cut : null;
+  return cut.getTime() < end ? zeroSeconds(cut) : null;
 }
 
 export default function App() {
@@ -859,7 +859,7 @@ export default function App() {
             {saveState === 'unsaved' ? ' · couldn’t save — export from the Cabana to keep it' : ''}
           </span>
           <span className="grow" />
-          <span>{weekTasks.length} items this week</span>
+          <span>{weekTasks.filter((t) => !t.travelTo).length} items this week</span>
         </div>
       </div>
 

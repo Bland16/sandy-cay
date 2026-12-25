@@ -41,7 +41,7 @@ export default function ActivityEditor({ sched, mutate, activityId, onBack, sugg
           </select>
         </div>
       </div>
-      {!a.isRoutine && <TimesEditor key={a.id} activity={a} patch={patch} />}
+      {(!a.isRoutine || a.hasRows) && <TimesEditor key={a.id} activity={a} patch={patch} />}
       {!a.isRoutine && (
         <>
           <div className="field">
@@ -54,13 +54,13 @@ export default function ActivityEditor({ sched, mutate, activityId, onBack, sugg
           <div className="field">
             <label className="flabel" htmlFor="act-place">place and stop</label>
             <div className="fctl">
-              <input id="act-place" className="control grow" maxLength={200} defaultValue={a.place || ''} onBlur={(e) => patch({ place: e.target.value })} />
+              <input id="act-place" className="control grow" maxLength={200} defaultValue={a.place || ''} onChange={(e) => patch({ place: e.target.value })} />
             </div>
           </div>
           <div className="field stack">
             <label className="flabel" htmlFor="act-notes">notes</label>
             <div className="fctl">
-              <textarea id="act-notes" className="control grow" rows={3} maxLength={500} defaultValue={a.notes || ''} onBlur={(e) => patch({ notes: e.target.value })} />
+              <textarea id="act-notes" className="control grow" rows={3} maxLength={500} defaultValue={a.notes || ''} onChange={(e) => patch({ notes: e.target.value })} />
             </div>
           </div>
         </>

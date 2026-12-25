@@ -28,7 +28,7 @@ import {
 } from '../core/syncPlan.js';
 import { libraryFrom, libraryGate, applyLibrary } from '../core/googleLibrary.js';
 import {
-  Schedule, Task, defaultConfig, seedStarterBuckets, dateFromKey, outingSpans, repairOutings,
+  Schedule, Task, defaultConfig, seedStarterBuckets, dateFromKey, outingSpans, repairOutings, strandedTravel,
 } from '../core/index.js';
 import {
   makeApi, pull, applyPlan, pushLibrary, inspectCalendar, encodeNoteParts, encodeBlockedParts,
@@ -115,7 +115,7 @@ export function applyLocal(sched, plan) {
 export function repairAfterSync(sched, before, plan, remoteTasks, entries) {
   const adopted = new Map(plan.adopt.filter((t) => t.outing || t.travelTo).map((t) => [t.id, t]));
   const editedIds = remoteTasks.filter((r) => r.editedInGoogle && adopted.has(r.task.id)).map((r) => r.task.id);
-  repairOutings(sched, before, { deletedIds: plan.deleteLocal, editedIds });
+  repairOutings(sched, before, { deletedIds: plan.deleteLocal, editedIds, arrivedIds: plan.adopt.map((t) => t.id) });
 
   const out = { ...entries };
   for (const [id, was] of adopted) {
@@ -124,6 +124,12 @@ export function repairAfterSync(sched, before, plan, remoteTasks, entries) {
   }
   return out;
 }
+
+/** Is there anything for `repairAfterSync` to do? Asked first, because changing the
+ *  schedule starts another sync. */
+export const needsRepair = (sched, before, plan) => plan.adopt.some((t) => t.outing || t.travelTo)
+  || plan.deleteLocal.some((id) => before.has(id))
+  || strandedTravel(sched, plan.adopt.map((t) => t.id)).length > 0;
 
 /** GS-11. The same, for day notes — through the STORE's door, not the form's. */
 export function applyLocalNotes(sched, plan) {
@@ -756,7 +762,7 @@ export function useGoogleSync({
       };
       stateRef.current.seen = baseline.current;
       persist(stateRef.current);
-      if (plan.adopt.some((t) => t.outing || t.travelTo) || plan.deleteLocal.some((id) => spansBefore.has(id))) {
+      if (needsRepair(sched, spansBefore, plan)) {
         stateRef.current.entries = mutate((s) => repairAfterSync(s, spansBefore, plan, remote.tasks, stateRef.current.entries));
         persist(stateRef.current);
       }

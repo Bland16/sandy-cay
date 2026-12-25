@@ -28,7 +28,7 @@ const isUnfinished = (t, fromWs, now) => {
   return !t.chunking && t.completion === null && idx >= 0 && idx <= 6 && t.endTime.getTime() < now.getTime();
 };
 /** Events, travel and routine steps belong to their time; a left task was answered. */
-const staysPut = (schedule, t) => isOutingBlock(schedule, t) || t.routineId !== null
+const staysPut = (schedule, t) => !!t.travelTo || isOutingBlock(schedule, t) || t.routineId !== null
   || (t.leftOn !== null && t.leftOn === dateKey(t.startTime));
 const deadlinePassed = (t, now) => !!t.deadline && t.deadline.getTime() < now.getTime();
 

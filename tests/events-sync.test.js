@@ -8,7 +8,7 @@ import {
   planSync, advanceState, emptyState, outsideEdits, seedBaseline, baselineAfterPass, recordLocalHalf, markDirty,
 } from '../src/core/syncPlan.js';
 import { pull, applyPlan } from '../src/ui/googleSync.js';
-import { applyLocal, repairAfterSync } from '../src/ui/useGoogleSync.js';
+import { applyLocal, needsRepair, repairAfterSync } from '../src/ui/useGoogleSync.js';
 
 const at = (h, mi = 0) => new Date(2027, 0, 4, h, mi); // Mon 4 Jan 2027
 const NOW = at(8);
@@ -37,8 +37,9 @@ async function sync(d, { only = null } = {}) {
   d.state = advanceState(d.state, applied, clock);
   d.state.entries = recordLocalHalf(d.state.entries, plan, (id) => d.s.tasks.find((t) => t.id === id)?.toJSON() ?? null, { onlyNew: true });
   d.baseline = baselineAfterPass(tasks, applied.wrote);
-  d.state.entries = repairAfterSync(d.s, before, plan, tasks, d.state.entries);
-  return applied.synced.length + applied.forgotten.length + plan.adopt.length + plan.deleteLocal.length;
+  const repair = needsRepair(d.s, before, plan);
+  if (repair) d.state.entries = repairAfterSync(d.s, before, plan, tasks, d.state.entries);
+  return repair + applied.synced.length + applied.forgotten.length + plan.adopt.length + plan.deleteLocal.length;
 }
 const settle = async () => {
   for (let i = 0; i < 8; i += 1) if ((await sync(laptop)) + (await sync(phone)) === 0) return;
@@ -172,6 +173,26 @@ describe('changed on another device', () => {
     expect(pair(phone).task.outing.travelMin).toBe(45);
     await settle();
     both(['17:15-18:00', '18:00-21:00']);
+  });
+
+  it.each([true, false])('each half moved on a different device before either synced (laptop first: %s)', async (laptopFirst) => {
+    await start();
+    moveOuting(laptop.s, pair(laptop).task.id, at(16), { now: NOW });
+    clock += 60000;
+    moveOuting(phone.s, pair(phone).travel.id, at(16, 30), { now: NOW });
+    await sync(laptopFirst ? laptop : phone);
+    await settle();
+    both(['15:15-16:00', '16:00-19:00']);
+  });
+
+  it('ticking early is not an edit in Google, though Google drops the milliseconds', async () => {
+    await start();
+    laptop.s.updateTask(pair(laptop).task.id, { completion: 'done', endTime: new Date(+at(20, 7) + 33512) });
+    await sync(laptop);
+    for (const e of events.values()) e.end.dateTime = e.end.dateTime.replace(/\.\d+Z/, 'Z');
+    await settle();
+    expect(pair(phone).task.outing.endAt).toBeNull();
+    expect(pair(laptop).task.outing.endAt).toBeNull();
   });
 
   it('a deletion reaches the other device as a pair', async () => {

@@ -22,7 +22,7 @@ export const travelFor = (schedule, bookingId) => (
 /** The booking a task belongs to: itself, or the one its travel leads to. */
 export const bookingOf = (schedule, task) => {
   if (!task) return null;
-  if (task.travelTo) return schedule.tasks.find((t) => t.id === task.travelTo.id) || null;
+  if (task.travelTo) return schedule.tasks.find((t) => t.id === task.travelTo.id && t.outing) || null;
   return task.outing ? task : null;
 };
 
@@ -31,8 +31,11 @@ export const isTimedBooking = (schedule, task) => !!(
   task && task.outing && (task.outing.start !== null || travelFor(schedule, task.id))
 );
 
-/** Is this one of the blocks this file places? */
-export const isOutingBlock = (schedule, task) => !!(task && (task.travelTo || isTimedBooking(schedule, task)));
+/** Is this one of the blocks this file places? Travel whose booking is missing, as
+ *  between two sync passes, is not: it is an ordinary fixed task. */
+export const isOutingBlock = (schedule, task) => !!(
+  task && (task.travelTo ? bookingOf(schedule, task) : isTimedBooking(schedule, task))
+);
 
 const isEvent = (o) => o.start !== null && o.stayMin === null;
 const inSession = (o, start) => o.start !== null
@@ -225,7 +228,7 @@ export const placeOuting = (schedule, bookingId, leaveAt, { now = new Date() } =
  * @returns {{ task, travel, displaced, warned, rejected?: boolean, reason?: string }}
  */
 export function bookOuting(schedule, activity, { leaveAt, session = null, stayMin = null }, { now = new Date() } = {}) {
-  const { travelMin } = activity;
+  const travelMin = activity.isRoutine ? 0 : activity.travelMin; // a routine is never an outing
   const start = addMinutes(leaveAt, travelMin);
   const outing = {
     travelMin,
@@ -251,7 +254,7 @@ export function bookOuting(schedule, activity, { leaveAt, session = null, stayMi
     placedBy: 'user',
     load: activity.load ?? null,
     activityId: activity.id,
-    outing,
+    outing: activity.isRoutine ? null : outing,
   });
   const travel = travelMin ? schedule.addFixed({
     title: travelTitle(activity.label),
@@ -342,12 +345,18 @@ function rememberLength(booking, was) {
 export function outingSpans(schedule) {
   const out = new Map();
   for (const t of schedule.tasks) {
-    if (isOutingBlock(schedule, t)) {
+    if (t.travelTo || isTimedBooking(schedule, t)) {
       out.set(t.id, { start: t.startTime, end: t.endTime, travelTo: t.travelTo?.id ?? null });
     }
   }
   return out;
 }
+
+/** Travel that ends after its event starts, unless a half of it arrived just now. */
+export const strandedTravel = (schedule, arrivedIds = []) => schedule.tasks.filter((t) => {
+  const booking = t.travelTo && bookingOf(schedule, t);
+  return booking && t.endTime > booking.startTime && !arrivedIds.includes(t.id) && !arrivedIds.includes(booking.id);
+});
 
 /**
  * After a sync: bring back together a pair that was changed IN GOOGLE.
@@ -356,9 +365,13 @@ export function outingSpans(schedule) {
  * device arrives already worked out, both halves of it, though perhaps not in the
  * same pass; "repairing" the first half would fight the second. Never moves
  * anything else.
+ *
+ * The one exception is `strandedTravel`: each half moved in a different place
+ * before either synced. Both devices then hold the same two blocks, and work out
+ * the same answer, so they do not fight. `arrivedIds` is what this pass brought.
  * @returns {boolean} was anything changed?
  */
-export function repairOutings(schedule, before, { deletedIds = [], editedIds = [] } = {}) {
+export function repairOutings(schedule, before, { deletedIds = [], editedIds = [], arrivedIds = [] } = {}) {
   const deleted = new Set(deletedIds);
   const edited = new Set(editedIds);
   let changed = false;
@@ -403,6 +416,14 @@ export function repairOutings(schedule, before, { deletedIds = [], editedIds = [
       travel.startTime = addMinutes(booking.startTime, -booking.outing.travelMin);
       travel.endTime = booking.startTime;
     }
+  }
+  for (const travel of strandedTravel(schedule, arrivedIds)) {
+    const booking = bookingOf(schedule, travel);
+    const lengthMin = travel.getDuration();
+    travel.startTime = addMinutes(booking.startTime, -lengthMin);
+    travel.endTime = booking.startTime;
+    booking.outing.travelMin = lengthMin;
+    changed = true;
   }
   if (changed) schedule._touch();
   return changed;

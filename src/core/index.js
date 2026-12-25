@@ -21,14 +21,14 @@ export {
   weekStart, addDays, atTime, dateKey, dateFromKey, sameDay, placementFrom,
   formatHHMM, hhmmToMinutes, dayStart, addMinutes, minutesBetween,
   isoWeek, isoWeekKey, lastRunDay, untilAfterLastRun, weekdayIndex, dayKeyOf,
-  gridDayOf, DAY_START_HOUR,
+  gridDayOf, DAY_START_HOUR, zeroSeconds,
 } from './time.js';
 export { chooseConflictStrategy, strategyCosts, resolveDropConflicts, classifyBlockers } from './conflicts.js';
 export {
   sessionsOn, timedSessionOn, timedActivities, upcomingEvents, placeTimedActivity,
 } from './timed.js';
 export {
-  travelFor, bookingOf, isTimedBooking, isOutingBlock, outingAfter, moveOuting, resizeOuting, placeOuting,
+  travelFor, bookingOf, isTimedBooking, isOutingBlock, strandedTravel, outingAfter, moveOuting, resizeOuting, placeOuting,
   bookOuting, removeOuting, mirrorToTravel, freedBy, findOutingSlots, markOuting, outingSpans, repairOutings,
 } from './outing.js';
 export { rippleShift } from './ripple.js';

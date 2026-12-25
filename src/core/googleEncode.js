@@ -551,11 +551,14 @@ export function decodeEvent(ev) {
   if (priv[`${NS}.t0`] !== undefined) task.startTime = Number(priv[`${NS}.t0`]);
   if (priv[`${NS}.t1`] !== undefined) task.endTime = Number(priv[`${NS}.t1`]);
 
+  // To the minute, which is as fine as Google's own editor goes: ticking an event
+  // early records its end to the millisecond, and Google need not keep that.
+  const minutes = (times) => String(times).split('-').map((ms) => Math.floor(Number(ms) / 60000)).join('-');
   const wroteAt = priv[`${NS}.t`];
   return {
     ok: true,
     task,
-    editedInGoogle: wroteAt !== undefined && wroteAt !== `${task.startTime}-${task.endTime}`,
+    editedInGoogle: wroteAt !== undefined && minutes(wroteAt) !== minutes(`${task.startTime}-${task.endTime}`),
     kind: priv[`${NS}.kind`] || KIND.TASK,
     googleEventId: ev.id ?? null,
   };

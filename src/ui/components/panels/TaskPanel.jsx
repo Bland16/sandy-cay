@@ -6,7 +6,7 @@ import { useState } from 'react';
 import {
   addMinutes, atTime, addDays, dateKey, formatHHMM, placementFrom,
   addException, splitPeriod, periodFor, temporaryChange, endRecurrence, dayStart, dateFromKey,
-  untilAfterLastRun, bookingOf, isTimedBooking, moveOuting, resizeOuting, placeOuting, removeOuting,
+  untilAfterLastRun, bookingOf, isOutingBlock, moveOuting, resizeOuting, placeOuting, removeOuting,
   freedBy, findOutingSlots,
 } from '../../../core/index.js';
 import { DAY_NAMES, fmtRange, outingMovedText } from '../../format.js';
@@ -70,7 +70,7 @@ export default function TaskPanel({ task, sched, mutate, weekStart, onClose, sho
   // An event with a session or travel, or that travel: outing.js places the pair.
   const isTravel = !!editable.travelTo;
   const booking = bookingOf(sched, editable);
-  const isPair = isTravel || isTimedBooking(sched, editable);
+  const isPair = isOutingBlock(sched, editable);
   const moveBoth = (act) => {
     const r = mutate(act);
     const said = r.rejected ? r.reason : outingMovedText(booking, r);

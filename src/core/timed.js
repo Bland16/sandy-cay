@@ -45,6 +45,9 @@ export function sessionsOn(activity, key) {
 /** May an activity with no rows be offered on this date? */
 export const isInSeason = (activity, now) => inDates(activity, dateKey(now));
 
+/** Travel as its own block. A routine's is part of its first step, not an outing. */
+const travelOf = (activity) => (activity.isRoutine ? 0 : activity.travelMin);
+
 /**
  * Today's event still worth offering, or null. Unless the user typed a cutoff,
  * the offer closes 90 minutes before the end or when it is time to leave,
@@ -54,8 +57,9 @@ export function timedSessionOn(activity, now = new Date()) {
   if (activity.openHours) return null;
   const closes = ({ start, end }) => (activity.hideBeforeEndMin !== null
     ? addMinutes(end, -activity.hideBeforeEndMin)
-    : new Date(Math.max(addMinutes(end, -HIDE_BEFORE_END_MIN).getTime(), addMinutes(start, -activity.travelMin).getTime())));
-  const open = sessionsOn(activity, dateKey(now)).find((s) => now < closes(s));
+    : new Date(Math.max(addMinutes(end, -HIDE_BEFORE_END_MIN).getTime(), addMinutes(start, -travelOf(activity)).getTime())));
+  const still = sessionsOn(activity, dateKey(now)).filter((s) => now < closes(s));
+  const open = still.find((s) => leaveFor(activity, s, now)) || still[0]; // one there is time for, first
   return open ? { start: open.start, end: open.end } : null;
 }
 
@@ -64,7 +68,7 @@ export function timedSessionOn(activity, now = new Date()) {
  * gets you there while it is open with room for the shortest visit. Else null.
  */
 export function openSessionFor(activity, opening) {
-  const arrive = addMinutes(opening.start, activity.travelMin);
+  const arrive = addMinutes(opening.start, travelOf(activity));
   return sessionsOn(activity, dateKey(opening.start)).find((s) => arrive >= s.start
     && minutesBetween(arrive, new Date(Math.min(s.end.getTime(), opening.end.getTime()))) >= activity.durationMin) || null;
 }
@@ -72,9 +76,9 @@ export function openSessionFor(activity, opening) {
 /** When "Add it" would leave: in time for the start, or the next 5 minutes if
  *  that has passed. null when too little of it would be left on arriving. */
 function leaveFor(activity, session, now) {
-  const leave = addMinutes(session.start, -activity.travelMin);
+  const leave = addMinutes(session.start, -travelOf(activity));
   const at = now > leave ? new Date(Math.ceil(now.getTime() / ROUND_TO_MS) * ROUND_TO_MS) : leave;
-  return minutesBetween(addMinutes(at, activity.travelMin), session.end) >= SHORTEST_STAY_MIN ? at : null;
+  return minutesBetween(addMinutes(at, travelOf(activity)), session.end) >= SHORTEST_STAY_MIN ? at : null;
 }
 
 /** On the calendar already? Overlap counts too: joining a late session just before
@@ -93,7 +97,7 @@ const stayFor = (activity) => (activity.openHours ? activity.durationMax : null)
 
 /** One thing to offer. `clash` covers leaving to the end: null, or what is in the way. */
 function entryFor(schedule, activity, session, leaveAt) {
-  const arriveAt = addMinutes(leaveAt, activity.travelMin);
+  const arriveAt = addMinutes(leaveAt, travelOf(activity));
   const stay = stayFor(activity);
   const until = stay === null ? session.end : new Date(Math.min(addMinutes(arriveAt, stay).getTime(), session.end.getTime()));
   const { blockers, immovable } = classifyBlockers(schedule, leaveAt, until);
