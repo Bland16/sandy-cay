@@ -16,7 +16,7 @@ import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import { render, cleanup, screen, fireEvent, within } from '@testing-library/react';
 import App from '../src/App.jsx';
 import { gridBounds } from '../src/ui/format.js';
-import { seed } from '../src/core/index.js';
+import { placeTimedActivity, seed } from '../src/core/index.js';
 import { STORAGE_KEY } from '../src/ui/useEngine.js';
 
 const COL_LEFT0 = 60;
@@ -360,5 +360,49 @@ describe('rating a session writes to that session, not the pattern (F5)', () => 
     const fri = allCardsFor('Morning gym').find((c) => columnOf(c) === 4);
     fireEvent.click(fri);
     expect(document.querySelectorAll('.shells .sprite:not(.off)').length).toBe(0);
+  });
+});
+
+describe('an event and its travel (EVENTS-2026-12 §2)', () => {
+  const outing = () => {
+    const s = seed(new Date());
+    s.addActivity({ label: 'Class', tags: [], travelMin: 45, times: [{ day: 'sat', start: '18:00', end: '21:00' }] });
+    placeTimedActivity(s, s.activities[s.activities.length - 1].id, new Date(), { sessionStart: new Date(2026, 6, 18, 18) });
+    window.localStorage.setItem(STORAGE_KEY, JSON.stringify(s.toJSON()));
+    render(<App />);
+  };
+  const times = () => [timeOf(cardFor('Travel to Class')), timeOf(cardFor('Class'))];
+
+  it('dragging travel later shortens the event; dragging it back restores it; earlier opens a gap', () => {
+    outing();
+    expect(times()).toEqual(['17:15–18:00', '18:00–21:00']);
+    const drag = (h, m) => dragBody(cardFor('Travel to Class'), xAt(5) + 3, yAt(h, m));
+    drag(19, 0);
+    expect(times()).toEqual(['19:00–19:45', '19:45–21:00']);
+    expect(cardFor('Class').getAttribute('aria-label')).toContain('began 18:00');
+    drag(17, 15);
+    expect(times()).toEqual(['17:15–18:00', '18:00–21:00']);
+    drag(16, 0);
+    expect(times()).toEqual(['16:00–16:45', '18:00–21:00']);
+  });
+
+  it('resizes either block, and says when it is out of its hours', () => {
+    outing();
+    dragStrip(cardFor('Travel to Class'), 'start', yAt(17));
+    dragStrip(cardFor('Class'), 'end', yAt(20));
+    expect(times()).toEqual(['17:00–18:00', '18:00–20:00']);
+    dragBody(cardFor('Class'), xAt(5) + 3, yAt(12));
+    expect(times()).toEqual(['11:00–12:00', '12:00–14:00']);
+    expect(screen.getByRole('status').textContent).toBe('Class runs Sat 18:00–21:00');
+  });
+
+  it('a refused drop puts both back, with no menu, and travel has no tick', () => {
+    outing();
+    dragBody(cardFor('Class'), xAt(4) + 3, yAt(16)); // Fri 16:00 is a pinned review
+    expect(screen.getByRole('status').textContent).toBe('Conflicts with pinned: Weekly review');
+    expect(times()).toEqual(['17:15–18:00', '18:00–21:00']);
+    expect(columnOf(cardFor('Class'))).toBe(5);
+    expect(document.querySelector('.chooser')).toBeNull();
+    expect(cardFor('Travel to Class').querySelector('.checkctl')).toBeNull();
   });
 });

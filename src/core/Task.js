@@ -104,6 +104,12 @@ export class Task {
     // the grid. The PROGRAM — the steps, the waits, and any per-run tweak —
     // lives in `RoutineInstance`, because a passive wait is not a task and a
     // stretched wash has nowhere else to go.
+    // A BOOKING of an activity with a session, travel, a place or notes, and the
+    // TRAVEL block that leads to it (design/EVENTS-2026-12.md §1). Placed only by
+    // outing.js; not in `UPDATE_WHITELIST`.
+    this.outing = reviveOuting(data.outing);
+    this.travelTo = data.travelTo && data.travelTo.id
+      ? { id: String(data.travelTo.id), place: data.travelTo.place ?? null } : null;
     this.routineId = data.routineId ?? null;
     this.stepIndex = Number.isInteger(data.stepIndex) ? data.stepIndex : null;
 
@@ -252,6 +258,8 @@ export class Task {
     json.schedulingWarning = false;
     json.schedulingInfo = null;
     json.missedDeadline = false;
+    // The travel block is not copied and the session was the original's.
+    if (json.outing) json.outing = { ...json.outing, travelMin: 0, start: null, end: null, endAt: null, stayMin: null, pushed: false };
     return new Task(json);
   }
 
@@ -304,6 +312,9 @@ export class Task {
       // Absent, a hand-authored task serialises byte-identically to how it did
       // before this field existed, and the deploy is invisible to the sync.
       ...(this.source ? { source: { ...this.source } } : {}),
+      // Omitted for the same reason.
+      ...(this.outing ? { outing: outingToJSON(this.outing) } : {}),
+      ...(this.travelTo ? { travelTo: { ...this.travelTo } } : {}),
     };
   }
 
@@ -321,6 +332,27 @@ function clampPriority(p) {
   const n = Math.round(Number(p));
   if (Number.isNaN(n)) return 3;
   return Math.max(1, Math.min(5, n));
+}
+
+const msOrNull = (v) => (Number.isFinite(v) ? v : null);
+
+function reviveOuting(o) {
+  if (!o) return null;
+  const hasSession = Number.isFinite(o.start) && Number.isFinite(o.end) && o.end > o.start;
+  return {
+    travelMin: Number.isFinite(o.travelMin) && o.travelMin > 0 ? Math.round(o.travelMin) : 0,
+    start: hasSession ? o.start : null,
+    end: hasSession ? o.end : null,
+    endAt: hasSession ? msOrNull(o.endAt) : null,
+    stayMin: msOrNull(o.stayMin),
+    place: o.place ?? null,
+    pushed: o.pushed === true,
+  };
+}
+
+/** Always every key but `pushed`, in one order, so equal bookings hash equal. */
+function outingToJSON({ pushed, ...o }) {
+  return { ...o, ...(pushed ? { pushed: true } : {}) };
 }
 
 function reviveChunking(ch) {

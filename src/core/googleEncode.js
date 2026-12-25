@@ -44,6 +44,7 @@
 import { toRRULE } from './ical.js';
 import { reviveRecurrence } from './recurrenceSerde.js';
 import { periodToShow } from './recurrence.js';
+import { formatHHMM } from './time.js';
 
 /** The property namespace, exported so every encoder shares ONE definition. */
 export const NS = 'sc';
@@ -394,12 +395,20 @@ export function humanSummary(task, kind, { groupNames } = {}) {
  */
 export function eventNote(task, kind, opts = {}) {
   const lines = [humanSummary(task, kind, opts)];
+  if (task.outing) {
+    const { start, end } = task.outing;
+    if (start !== null) lines.push(`Runs ${formatHHMM(new Date(start))}–${formatHHMM(new Date(end))}`);
+    if (task.details) lines.push(task.details);
+  }
   if (task.id != null) lines.push(`Code: ${task.id}`);
   if (task.recurrence) {
     lines.push('Repeats are set in Sandy Cay. Changing the repeat here will not carry back — move or rename this event freely, but edit the pattern in the app.');
   }
   return lines.join('\n');
 }
+
+/** A travel block, or a booking with a session or travel. */
+const isPlacedPair = ({ travelTo, outing }) => !!(travelTo || (outing && (outing.start !== null || outing.travelMin > 0)));
 
 /**
  * Task → a Google event body.
@@ -451,6 +460,11 @@ export function encodeTask(task, {
     extendedProperties: { private: priv },
   };
   if (json.startTime) body.start = { dateTime: new Date(json.startTime).toISOString(), timeZone };
+  const place = (json.outing || json.travelTo || {}).place;
+  if (place) body.location = place;
+  // The times WE wrote, so the next pull can tell a hand edit in Google from one
+  // made in this app on another device (EVENTS-2026-12 §2, Sync).
+  if (isPlacedPair(json)) priv[`${NS}.t`] = `${json.startTime}-${json.endTime}`;
   if (json.endTime) body.end = { dateTime: new Date(json.endTime).toISOString(), timeZone };
 
   // ⚠️ DERIVED BY DEFAULT, not opt-in — and that change IS the bug fix.
@@ -537,9 +551,11 @@ export function decodeEvent(ev) {
   if (priv[`${NS}.t0`] !== undefined) task.startTime = Number(priv[`${NS}.t0`]);
   if (priv[`${NS}.t1`] !== undefined) task.endTime = Number(priv[`${NS}.t1`]);
 
+  const wroteAt = priv[`${NS}.t`];
   return {
     ok: true,
     task,
+    editedInGoogle: wroteAt !== undefined && wroteAt !== `${task.startTime}-${task.endTime}`,
     kind: priv[`${NS}.kind`] || KIND.TASK,
     googleEventId: ev.id ?? null,
   };

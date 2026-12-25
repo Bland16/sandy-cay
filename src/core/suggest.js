@@ -11,6 +11,8 @@
 
 import { addMinutes, dayStart, addDays, weekStart as weekStartOf, dateKey } from './time.js';
 import { dayCapacityMin } from './placement.js';
+import { bookOuting } from './outing.js';
+import { isInSeason, openSessionFor } from './timed.js';
 import { openingLabel } from './whatToDo.js';
 import { normalizeLoad, LOAD_AXES, loadForTask, reserveAt } from './energy.js';
 
@@ -260,15 +262,20 @@ export function suggestActivities(schedule, now = new Date(), opts = {}) {
   const todayKey = dateKey(now);
   const todosOnly = !!opts.todosOnly;
   const todos = schedule.todos || [];
-  // An activity with set times is offered at those times (timed.js), never as
-  // something to fill any opening with.
-  const pool = todosOnly ? todos : [...schedule.activities.filter((a) => !a.times), ...todos];
+  // An event is offered at its own times (timed.js), never as something to fill
+  // any opening with. A place with opening hours fills one while it is open.
+  const pool = todosOnly ? todos : [
+    ...schedule.activities.filter((a) => (a.hasRows ? a.openHours && openSessionFor(a, opening) : isInSeason(a, now))),
+    ...todos,
+  ];
+  // A routine's travel is its own affair (RoutineInstance).
+  const travelOf = (a) => (a.isRoutine ? 0 : a.travelMin);
   const ranked = pool
-    .filter((a) => a.durationMin <= openMin) // fits the opening
+    .filter((a) => travelOf(a) + a.durationMin <= openMin) // fits the opening
     .filter((a) => !filterTags || (a.tags || []).some((t) => filterTags.includes(t)))
     .map((a) => {
       const load = loadOf(schedule, a);
-      const duration = a.durationFor(openMin);
+      const duration = a.durationFor(openMin - travelOf(a));
       const fitScore = a.durationMax > 0 ? Math.min(1, duration / a.durationMax) : 1;
       const { bias, reason } = steer.biasFor(load);
       const axis = dominantAxis(load);
@@ -289,7 +296,7 @@ export function suggestActivities(schedule, now = new Date(), opts = {}) {
       // folded into `reasons`, where it was printed a second time.
       const due = isTodo && a.isDueBy(todayKey) ? (a.deadline === todayKey ? 'today' : 'overdue') : null;
       return {
-        activity: a, load, duration, score, reasons: rs, isTodo, due, deadline: isTodo ? a.deadline : null,
+        activity: a, load, duration, score, reasons: rs, isTodo, due, deadline: isTodo ? a.deadline : null, session: a.hasRows ? openSessionFor(a, opening) : null,
       };
     });
   // ⚠️ THE TIER, THEN THE SCORE — and before the limit, for the reason `tags`
@@ -397,12 +404,23 @@ export function placeActivity(schedule, given, start, openingMin, opts = {}) {
   const activity = isTodo ? (schedule.todos || []).find((t) => t.id === given.id) : given;
   if (isTodo && !activity) return { task: null, displaced: [], gone: true };
 
-  const duration = activity.durationFor(openingMin);
+  const travelMin = isTodo || activity.isRoutine ? 0 : activity.travelMin;
+  const duration = activity.durationFor(openingMin - travelMin);
+  if (!isTodo && (activity.hasRows || travelMin > 0)) {
+    const session = activity.hasRows
+      ? openSessionFor(activity, { start: new Date(start), end: addMinutes(new Date(start), openingMin) }) : null;
+    // It closed, or was edited away, between being shown and being pressed.
+    if (activity.hasRows && !session) return { task: null, displaced: [], gone: true };
+    return bookOuting(schedule, activity, { leaveAt: new Date(start), session, stayMin: duration }, { now: opts.now });
+  }
   // Only carry an EXPLICIT activity override onto the task; otherwise leave load
   // null so the task derives its energy from its tags (loadForTask) — that way the
   // picker's prediction and the placed task can't disagree (design/RECONCILIATION.md).
   const task = schedule.addFlexible({
     title: activity.label,
+    details: activity.notes ?? '',
+    // Nothing to travel to or be on time for, so it stays an ordinary task.
+    outing: !activity.isRoutine && (activity.place || activity.notes) ? { place: activity.place } : null,
     tags: [...activity.tags],
     priority: activity.priority ?? undefined,
     startTime: new Date(start),

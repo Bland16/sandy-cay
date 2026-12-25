@@ -12,8 +12,11 @@
 // autoSchedule is never called (SPEC §2.4).
 
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { addDays, addMinutes, minutesBetween, addException, formatHHMM, dateKey, dateOfOccurrence, reflowRoutine } from '../core/index.js';
-import { gridHour, fmtDur } from './format.js';
+import {
+  addDays, addMinutes, minutesBetween, addException, formatHHMM, dateKey, dateOfOccurrence, reflowRoutine,
+  isOutingBlock, bookingOf, moveOuting, resizeOuting, outingAfter,
+} from '../core/index.js';
+import { gridHour, fmtDur, outingMovedText } from './format.js';
 import {
   MIN_DURATION_MIN,
   atMinutes,
@@ -104,6 +107,15 @@ function rectFor(col, startMin, durMin) {
     width: Math.max(24, col.width - 6),
     height: Math.max(18, (durMin / 60) * col.pxh),
   };
+}
+
+/** How tall the dragged block would be if dropped here. */
+function outingHeight(sched, s, e, weekStart) {
+  const col = columnAt(s.cols, e.clientX - s.grab.dx + s.origin.width / 2);
+  const startMin = clamp(minutesAt(col, e.clientY - s.grab.dy), col.startHour * 60, col.endHour * 60 - MIN_DURATION_MIN);
+  const after = outingAfter(sched, s.task.id, { start: atMinutes(addDays(weekStart, col.dayIndex), startMin) });
+  const block = s.task.travelTo ? after.travel : after.booking;
+  return rectFor(col, startMin, minutesBetween(block.start, block.end)).height;
 }
 
 export function useCardInteraction({ sched, mutate, showToast, weekStart }) {
@@ -223,6 +235,19 @@ export function useCardInteraction({ sched, mutate, showToast, weekStart }) {
       showToast(`${pushed} later step${pushed === 1 ? '' : 's'} moved to keep the wait`);
     }
   }, [mutate, showToast]);
+
+  /**
+   * An event or its travel was dropped: outing.js moves both, or refuses and
+   * changes nothing. No ripple choice and no "move this session" menu here.
+   */
+  const applyOuting = useCallback((task, act, col, origin) => {
+    const r = mutate(act);
+    if (r.rejected) { showToast(r.reason); rejectGhost(origin); return; }
+    const said = outingMovedText(bookingOf(sched, task), r);
+    if (said) showToast(said);
+    const { startMin, endMin } = gridSpanOf(task);
+    settleGhost(rectFor(col, startMin, endMin - startMin));
+  }, [mutate, sched, showToast, rejectGhost, settleGhost]);
 
   /**
    * Apply one completed drag/resize.
@@ -382,6 +407,11 @@ export function useCardInteraction({ sched, mutate, showToast, weekStart }) {
           endSession();
           return;
         }
+        if (isOutingBlock(sched, task)) {
+          applyOuting(task, (s2) => moveOuting(s2, task.id, newStart), col, s.origin);
+          endSession();
+          return;
+        }
         if (task.isOccurrence) {
           // Any date, including another day or week: the exception carries a
           // toDate and keeps the session's identity. The pattern is untouched.
@@ -436,6 +466,11 @@ export function useCardInteraction({ sched, mutate, showToast, weekStart }) {
         const newEnd = atMinutes(day, newEndMin);
         const oldEnd = new Date(task.endTime.getTime());
         const growth = newEndMin - endMin;
+        if (isOutingBlock(sched, task)) {
+          applyOuting(task, (s2) => resizeOuting(s2, task.id, 'end', newEnd), col, s.origin);
+          endSession();
+          return;
+        }
         if (task.isOccurrence) {
           applyOccurrenceSpan(task, task.startTime, newEnd);
           settleGhost(rectFor(col, startMin, newEndMin - startMin));
@@ -473,6 +508,11 @@ export function useCardInteraction({ sched, mutate, showToast, weekStart }) {
       const day = addDays(weekStart, col.dayIndex);
       const newStart = atMinutes(day, newStartMin);
       const oldStart = new Date(task.startTime.getTime());
+      if (isOutingBlock(sched, task)) {
+        applyOuting(task, (s2) => resizeOuting(s2, task.id, 'start', newStart), col, s.origin);
+        endSession();
+        return;
+      }
       if (task.isOccurrence) {
         applyOccurrenceSpan(task, newStart, task.endTime);
         settleGhost(rectFor(col, newStartMin, endMin - newStartMin));
@@ -497,7 +537,7 @@ export function useCardInteraction({ sched, mutate, showToast, weekStart }) {
       });
       endSession();
     },
-    [applyOperation, clearGhost, endSession, sched, settleGhost, weekStart],
+    [applyOperation, applyOuting, clearGhost, endSession, sched, settleGhost, weekStart],
   );
 
   // Window-level pointer + Esc handling while a drag is live.
@@ -524,6 +564,8 @@ export function useCardInteraction({ sched, mutate, showToast, weekStart }) {
         });
       }
       if (s.mode === 'move') {
+        // An event's length depends on when you get there, so its ghost shows it.
+        const heightAt = isOutingBlock(sched, s.task) ? outingHeight(sched, s, e, weekStart) : null;
         // Ghost follows the pointer raw; the snap happens on drop (§10).
         setGhost((g) =>
           g
@@ -533,6 +575,7 @@ export function useCardInteraction({ sched, mutate, showToast, weekStart }) {
                   ...g.rect,
                   left: e.clientX - s.grab.dx,
                   top: e.clientY - s.grab.dy,
+                  ...(heightAt === null ? {} : { height: heightAt }),
                 },
               }
             : g,
@@ -592,7 +635,7 @@ export function useCardInteraction({ sched, mutate, showToast, weekStart }) {
       window.removeEventListener('keydown', onKey, true);
       document.body.classList.remove('sc-dragging');
     };
-  }, [active, finish, cancelDrag]);
+  }, [active, finish, cancelDrag, sched, weekStart]);
 
   const openSession = useCallback((geom, task, compact, mode) => {
     session.current = {

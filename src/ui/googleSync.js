@@ -144,12 +144,13 @@ export async function pull(api, calendarId) {
         seen.googleEventIds.push(ev.id);
         // The NEWEST part decides whether the task counts as changed remotely —
         // editing any one of them is an edit to the task.
-        if (updated > seen.updated) { seen.updated = updated; seen.task = r.task; }
+        if (updated > seen.updated) { seen.updated = updated; seen.task = r.task; seen.editedInGoogle = r.editedInGoogle; }
       } else {
         byTaskId.set(r.task.id, {
           task: r.task,
           googleEventIds: [ev.id],
           updated,
+          editedInGoogle: r.editedInGoogle,
           expectedParts: Number(p['sc.parts']) || 1,
         });
       }

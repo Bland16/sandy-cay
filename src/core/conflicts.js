@@ -12,14 +12,14 @@ import { expandRecurrence } from './recurrence.js';
  * @returns {{ blockers: Task[], immovable: {task: Task, why: string}[] }} why is
  *   'repeating' | 'finished' | 'pinned' | 'fixed' | 'protected'
  */
-export function classifyBlockers(schedule, start, end, { excludeId = null } = {}) {
+export function classifyBlockers(schedule, start, end, { excludeIds = [] } = {}) {
   const protectedTags = schedule.config.protectedTags;
   const ws = weekStartOf(start);
   const isInTheWay = (t) => t.startTime.getTime() < end.getTime() && start.getTime() < t.endTime.getTime();
   // Blocking tasks: real tasks + recurrence occurrences for the week.
   const blockers = [];
   for (const t of schedule.tasks) {
-    if (t.id === excludeId) continue;
+    if (excludeIds.includes(t.id)) continue;
     if (t.chunking) continue;
     // ⚠️ HISTORY IS NOT A BLOCKER TO BE SHOVED ASIDE (§2.4's resolved rule).
     // A `skipped` task is resolved as not-done: it neither moves nor holds its
@@ -58,7 +58,7 @@ export function resolveDropConflicts(schedule, droppedTask, opts = {}) {
   const now = opts.now || new Date();
 
   const { blockers, immovable } = classifyBlockers(
-    schedule, droppedTask.startTime, droppedTask.endTime, { excludeId: droppedTask.id },
+    schedule, droppedTask.startTime, droppedTask.endTime, { excludeIds: [droppedTask.id] },
   );
   const displaced = [];
   const warned = [];

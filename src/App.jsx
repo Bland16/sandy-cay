@@ -375,7 +375,7 @@ export default function App() {
     const bits = [`${r.relocated.length} relocated`];
     if (r.resolved.moved) bits.push(`${r.resolved.moved} rescheduled`);
     if (r.resolved.skipped) bits.push(`${r.resolved.skipped} skipped`);
-    if (plan.scope === 'flexibles' && r.needsReview.length) bits.push(`${r.needsReview.length} left in place`);
+    if (plan.scope === 'flexibles' && r.needsReview.length) bits.push(`${r.needsReview.filter((t) => !t.travelTo).length} left in place`);
     if (plan.blockDay) bits.push('day blocked');
     showToast(`${DAY_NAMES[clearDay.dayIndex]} cleared · ${bits.join(', ')}`);
   }, [clearDay, weekStart, mutate, showToast]);

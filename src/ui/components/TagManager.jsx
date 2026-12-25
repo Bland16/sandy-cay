@@ -159,7 +159,7 @@ export default function TagManager({ sched, mutate }) {
     <DrillRow
       key={a.id}
       label={a.label}
-      meta={`${a.times ? timesText(a.times) : a.durationMin === a.durationMax ? `${a.durationMin} min` : `${a.durationMin}–${a.durationMax} min`}${a.priority ? ` · P${a.priority}` : ''}`}
+      meta={`${a.hasRows ? timesText(a) : a.durationMin === a.durationMax ? `${a.durationMin} min` : `${a.durationMin}–${a.durationMax} min`}${a.priority ? ` · P${a.priority}` : ''}`}
       onOpen={() => setEditingActivityId(a.id)}
       ariaLabel={`Edit activity ${a.label}`}
     />

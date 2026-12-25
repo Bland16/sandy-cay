@@ -17,7 +17,7 @@ import {
   snapshot, snapshotDiff, isoWeekKey, addDays, dateKey, weekStart as weekStartOf,
   driftCheck, starvationCheck, skipStreakCheck, pinnedRatioNote, durationFitSuggestion,
   splitPeriod, endRecurrence, spendRestore, learnedCapacity, humanLabel, isNarratable,
-  previewWeek, dayWindowBounds, energyTrajectory, LOAD_AXES,
+  mirrorToTravel, previewWeek, dayWindowBounds, energyTrajectory, LOAD_AXES,
 } from '../core/index.js';
 import { fmtDur } from './format.js';
 
@@ -50,7 +50,7 @@ function recentWeeks(ws, n) {
 function buildAccomplished(sched, ws, weekTasks) {
   // Project parents are bookkeeping records with zero duration (projects.js) —
   // they are not things that happened, so they never appear as items.
-  const real = weekTasks.filter((t) => !t.chunking);
+  const real = weekTasks.filter((t) => !t.chunking && !t.travelTo);
 
   const completed = real.filter((t) => t.completion === 'done' || t.completion === 'partial');
   const focusedMin = completed.reduce((n, t) => n + t.getDuration(), 0);
@@ -239,7 +239,7 @@ function buildSuggestions(sched, ws, weekLoad, weekTasks) {
     // forward, and if it has not, a weekly report is the wrong place to nag.
     const st = starvationCheck(task, config);
     const live = task.completion == null && task.startTime.getTime() >= ws.getTime();
-    if (st.starving && live && !task.pinned && !task.chunking) {
+    if (st.starving && live && !task.pinned && !task.chunking && !task.travelTo) {
       out.push({
         id: `starve:${task.id}`,
         kind: 'starvation',
@@ -369,6 +369,7 @@ export function applySuggestion(sched, suggestion, actionKind, now = new Date())
       // Released, not deleted — §3.6's "Let them go" marks skipped, and the
       // card stays where it was so nothing vanishes on you.
       task.completion = 'skipped';
+      mirrorToTravel(sched, task);
     } else if (suggestion.kind === 'skip-streak' && actionKind === 'letgo') {
       endRecurrence(task, nextWeek); // §7.2 names effectiveUntil as the mechanism
     }

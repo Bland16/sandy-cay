@@ -5,10 +5,11 @@
 import { useState } from 'react';
 import {
   currentOpening, openingLabel, resolveDropConflicts, addMinutes, formatHHMM, waitingTodos, dateKey,
-  timedActivities, placeTimedActivity,
+  timedActivities, upcomingEvents, placeTimedActivity,
 } from '../../../core/index.js';
 import { tagsInUse } from '../TagEditor.jsx';
-import { fmtDur, todoDueText, DAY_NAMES } from '../../format.js';
+import { fmtDur, todoDueText, sessionText } from '../../format.js';
+import ComingUp from './ComingUp.jsx';
 import PanelHeader from '../PanelHeader.jsx';
 import Icon from '../../Icon.jsx';
 
@@ -117,7 +118,7 @@ export default function WhatToDoPanel({ sched, now, mutate, onOpenTask, onClose,
     mutate((s) => { outcome = s.placeActivity(activity, opening.start, opening.minutes, { now }); });
     // A todo already done (a second tap, or the other device) made no task.
     if (outcome && outcome.gone) {
-      showToast(`${activity.label} is already done`);
+      showToast(activity.isTodo ? `${activity.label} is already done` : `Too late for ${activity.label} today`);
       return;
     }
     // Honour a refusal, as `doItNow` does: nothing was placed, so say why.
@@ -133,13 +134,16 @@ export default function WhatToDoPanel({ sched, now, mutate, onOpenTask, onClose,
     setHead(0);
   };
 
-  /** Add today's session of a timed activity (REVIVAL-2026-12 §4). */
-  const addTimed = (activity) => {
-    const r = mutate((s) => placeTimedActivity(s, activity.id, now));
-    if (r.gone) { showToast(`Too late for ${activity.label} today`); return; }
+  /** Add an event: today's, or a later session from Coming up. */
+  const addTimed = (activity, sessionStart = null) => {
+    const r = mutate((s) => placeTimedActivity(s, activity.id, now, { sessionStart }));
+    if (r.gone) {
+      showToast(sessionStart ? `${activity.label} is no longer on then` : `Too late for ${activity.label} today`);
+      return;
+    }
     if (r.rejected) { showToast(r.reason); return; }
     const names = (tasks) => tasks.map((t) => t.title).join(', ');
-    showToast(`${activity.label} → ${formatHHMM(r.task.startTime)}`
+    showToast(`${activity.label} → ${sessionStart ? sessionText({ start: r.task.startTime, end: r.task.endTime }) : formatHHMM(r.task.startTime)}`
       + `${r.displaced.length ? ` · moved ${names(r.displaced)}` : ''}`
       + `${r.warned.length ? ` · no free slot found for ${names(r.warned)}` : ''}`);
     setHead(0);
@@ -179,7 +183,11 @@ export default function WhatToDoPanel({ sched, now, mutate, onOpenTask, onClose,
     type: p.isTodo ? 'todo' : 'activity',
     key: `${p.isTodo ? 'd' : 'a'}:${p.activity.id}`,
     title: p.activity.label,
-    reasons: p.reasons,
+    reasons: [
+      ...(p.session ? [`open ${sessionText(p.session)}`] : []),
+      ...(!p.isTodo && p.activity.place ? [p.activity.place] : []),
+      ...p.reasons,
+    ],
     fromLibrary: !p.isTodo,
     isTodo: !!p.isTodo,
     // A FACT about a date, in neutral ink — never `.dueno`'s coral (§8.5).
@@ -189,17 +197,18 @@ export default function WhatToDoPanel({ sched, now, mutate, onOpenTask, onClose,
   });
   // What is on today at a set time. It needs no opening: going is a plan, and
   // flexible work moves for it.
-  const timedEntry = ({ activity, start, end, bookFrom, clash }) => {
+  const timedEntry = ({ activity, start, end, leaveAt, clash }) => {
     const blocked = clash && !clash.movable;
     const why = clash ? [`${blocked ? 'in the way:' : 'would move'} ${clash.titles.join(', ')}`] : [];
     return {
       type: 'timed', key: `s:${activity.id}`, title: activity.label,
-      reasons: [`${DAY_NAMES[(start.getDay() + 6) % 7]} ${formatHHMM(start)}–${formatHHMM(end)}`, ...why],
+      reasons: [sessionText({ start, end }), ...(activity.place ? [activity.place] : []), ...why],
       fromLibrary: true, onOpen: null,
-      timed: true, bookFrom, onDo: blocked ? null : () => addTimed(activity),
+      timed: true, addLabel: `${activity.travelMin ? 'leave ' : ''}${formatHHMM(leaveAt)}`, onDo: blocked ? null : () => addTimed(activity),
     };
   };
   const timedPicks = todosOnly ? [] : timedActivities(sched, now, { tags: filterTags });
+  const comingUp = todosOnly ? [] : upcomingEvents(sched, now, { tags: filterTags });
   const entries = [
     ...taskPicks.map((p) => ({
       type: 'task', key: `t:${p.task.id}`, title: p.task.title, reasons: p.reasons,
@@ -294,7 +303,7 @@ export default function WhatToDoPanel({ sched, now, mutate, onOpenTask, onClose,
 
                 {pick.timed && pick.onDo && (
                   <button type="button" className="btn cta" style={{ marginTop: 8 }} onClick={pick.onDo}>
-                    <Icon name="plus" /> Add it — {formatHHMM(pick.bookFrom)}
+                    <Icon name="plus" /> Add it — {pick.addLabel}
                   </button>
                 )}
 
@@ -345,6 +354,8 @@ export default function WhatToDoPanel({ sched, now, mutate, onOpenTask, onClose,
           </div>
         </>
       )}
+
+      <ComingUp entries={comingUp} onAdd={(e) => addTimed(e.activity, e.start)} />
 
       {/* "+ todo" — add one without leaving the week (§8.5, decision 4). */}
       <form className="quickadd" onSubmit={addTodo}>

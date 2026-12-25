@@ -900,6 +900,28 @@ body.sc-dragging { user-select: none; }
 /* A todo that cannot be done right now: listed, not pressable. */
 .todolist { margin-top: 6px; display: flex; flex-direction: column; gap: 6px; }
 .alt.waiting { cursor: default; opacity: .75; }
+/* ---------- coming up, and an event's facts (design/EVENTS-2026-12.md) ---------- */
+.comingup { margin-top: 14px; }
+.comingup h4 { margin: 8px 0 4px; font-size: 11px; font-weight: 800; color: var(--ink); }
+.comingup ul { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 6px; }
+.comingup li {
+  display: flex; justify-content: space-between; align-items: center; gap: 8px; padding: 7px 9px;
+  border: 1.5px solid var(--hair); border-radius: 9px; background: var(--paper); font-size: 11.5px;
+}
+.comingup li > div { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.comingup li b, .comingup li span { display: block; }
+.comingup li span, .comingup li em { font-size: 10.5px; line-height: 1.4; color: var(--ink-soft); }
+.comingup li em { flex: none; max-width: 40%; text-align: right; }
+.comingup li:focus { outline: 2.5px solid var(--primary); outline-offset: 1px; }
+.comingup li button {
+  flex: none; font-family: var(--font-body); font-weight: 800; font-size: 11.5px; padding: 6px 12px;
+  border: 2px solid var(--ink); border-radius: 8px; background: var(--cta); color: var(--ink); cursor: pointer;
+}
+.outinginfo p { margin: 0 0 3px; font-size: 12px; line-height: 1.45; overflow-wrap: anywhere; }
+.outinginfo a { color: var(--ink); font-weight: 800; }
+.outinginfo .outingnotes { white-space: pre-line; color: var(--ink-soft); }
+.weekticks { flex: 1 0 100%; display: flex; flex-wrap: wrap; gap: 4px 12px; }
+.weekticks label, .openhours { font-size: 12px; display: inline-flex; align-items: center; gap: 5px; cursor: pointer; }
 .quickadd { display: flex; gap: 6px; margin-top: 12px; }
 .quickadd input {
   flex: 1; min-width: 0; font-family: var(--font-body); font-size: 12px; padding: 6px 9px;

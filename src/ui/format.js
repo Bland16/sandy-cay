@@ -1,7 +1,7 @@
 // format.js — pure presentation helpers (no engine mutation). Time math for
 // display only; the engine remains the source of truth for scheduling.
 
-import { formatHHMM, weekStart, addDays, isoWeek, gridDayOf, DAY_START_HOUR } from '../core/index.js';
+import { formatHHMM, weekStart, addDays, isoWeek, gridDayOf, dateFromKey, DAY_START_HOUR } from '../core/index.js';
 
 export const DAY_NAMES = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
 export const DAY_FULL = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday'];
@@ -85,9 +85,38 @@ export function reoptimizedMessage({ placed, warnings, protectedCount }) {
     + (protectedCount ? `, ${protectedCount} protected` : '');
 }
 
-/** "Mon 19:00–21:00, Wed 18:00–19:00" for an activity's set times. */
-export function timesText(times) {
-  return times.map((t) => `${DAY_NAMES[DAY_KEYS.indexOf(t.day)]} ${t.start}–${t.end}`).join(', ');
+const WEEK_NAMES = {
+  1: '1st', 2: '2nd', 3: '3rd', 4: '4th', 5: '5th', last: 'last',
+};
+const dayName = (date) => DAY_NAMES[(date.getDay() + 6) % 7];
+
+/** "2nd & 4th Thu 19:30–22:00, Mon, Feb 1 19:30–22:00" for when an activity happens. */
+export function timesText({ times, dates, openHours }) {
+  const rows = [
+    ...(times || []).map((t) => `${t.weeks ? `${t.weeks.map((w) => WEEK_NAMES[w]).join(' & ')} ` : ''}${DAY_NAMES[DAY_KEYS.indexOf(t.day)]} ${t.start}–${t.end}`),
+    ...(dates || []).map((t) => `${dateText(dateFromKey(t.date))} ${t.start}–${t.end}`),
+  ];
+  return `${openHours ? 'open ' : ''}${rows.join(', ')}`;
+}
+
+/** "Mon, Feb 1" */
+export function dateText(date) {
+  return `${dayName(date)}, ${MONTHS[date.getMonth()]} ${date.getDate()}`;
+}
+
+/** "Thu 19:30–22:00" for a session. */
+export function sessionText({ start, end }) {
+  return `${dayName(new Date(start))} ${formatHHMM(new Date(start))}–${formatHHMM(new Date(end))}`;
+}
+
+/** What moving a booking or its travel did, for the toast; '' when it speaks for itself. */
+export function outingMovedText(booking, { displaced, warned, missed }) {
+  const names = (tasks) => tasks.map((t) => t.title).join(', ');
+  return [
+    missed ? `${booking.title} runs ${sessionText(booking.outing)}` : '',
+    displaced.length ? `moved ${names(displaced)}` : '',
+    warned.length ? `no free slot found for ${names(warned)}` : '',
+  ].filter(Boolean).join(' · ');
 }
 
 /** The auto-placement window for a day key (§2.1) — the hours outside it are

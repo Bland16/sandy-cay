@@ -24,6 +24,9 @@ import {
   expandRecurrence,
   findBestSlot,
   freeCapacityBefore,
+  bookingOf,
+  findOutingSlots,
+  isTimedBooking,
   intervalsOf,
 } from '../core/index.js';
 
@@ -250,7 +253,8 @@ export function protectSomeRecovery(sched, weekStart, from) {
   return protectGap(sched, { start: slot.start, end: slot.end });
 }
 
-/** A day's anchored tasks — exactly evacuateDay's own `needsReview` set (§3.4). */
+/** A day's anchored tasks — evacuateDay's own `needsReview` set (§3.4), with an
+ *  event and its travel as one. */
 export function needsReviewFor(sched, date) {
   const d = dayStart(date);
   const next = addDays(d, 1);
@@ -260,6 +264,7 @@ export function needsReviewFor(sched, date) {
       !t.recurrence &&
       t.startTime.getTime() >= d.getTime() &&
       t.startTime.getTime() < next.getTime() &&
+      !(t.travelTo && bookingOf(sched, t)) && // its booking has the row
       t.isAnchored(sched.config.protectedTags),
   );
 }
@@ -308,6 +313,7 @@ export function nextSameWeekday(task) {
 export function nextFreeSlot(sched, task, date) {
   const from = dayStart(addDays(date, 1));
   const to = addDays(from, sched.config.maxPlacementLookahead);
+  if (isTimedBooking(sched, task)) return findOutingSlots(sched, task.id, { from, to })[0] || null;
   const occupied = occupiedExcluding(sched, task, from, to);
   const best = findBestSlot(sched, task, { from, to, occupied, origin: task.startTime });
   return best ? best.slot : null;

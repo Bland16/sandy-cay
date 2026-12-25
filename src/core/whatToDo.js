@@ -4,6 +4,7 @@
 
 import { sameDay, minutesBetween, clamp, weekStart as weekStartOf } from './time.js';
 import { dayWindowBounds } from './placement.js';
+import { isOutingBlock } from './outing.js';
 
 /**
  * The opening you could actually fill right now: from the later of `now` and
@@ -99,6 +100,7 @@ export function whatToDo(schedule, now = new Date(), options = {}) {
     if (t.completion !== null) return false;
     if (t.chunking) return false; // parent is a bookkeeping record, not a thing to do
     if (t.recurrence) return false; // the pattern itself is not a thing to do
+    if (isOutingBlock(schedule, t)) return false; // "Do it now" would move it
     const movable = t.type === 'flexible' && !t.pinned;
     return movable || happeningNow(t);
   };

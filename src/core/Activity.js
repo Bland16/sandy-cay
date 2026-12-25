@@ -69,20 +69,59 @@ function reviveStep(raw, i) {
 const isClock = (v) => typeof v === 'string' && /^([01]\d|2[0-3]):[0-5]\d$/.test(v);
 const isDay = (v) => typeof v === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(v) && dateKey(dateFromKey(v)) === v;
 
+const isSpan = (t) => t && isClock(t.start) && isClock(t.end) && t.start !== t.end;
+
+/** The weeks of the month a row runs in, in order. `null` = every week;
+ *  `undefined` = nothing valid was given, so the row cannot be kept. */
+function normaliseWeeks(weeks) {
+  if (weeks == null) return null;
+  const list = [1, 2, 3, 4, 5, 'last'].filter((w) => Array.isArray(weeks) && weeks.includes(w));
+  if (!list.length) return undefined;
+  return [1, 2, 3, 4, 5].every((w) => list.includes(w)) ? null : list;
+}
+
 /**
- * SET TIMES (design/REVIVAL-2026-12.md §4). Bad rows are dropped, and with no
- * rows left the other two mean nothing, so all three go. An `end` before its
- * `start` is the next day. A bad cutoff becomes null, which reads as the default.
+ * WHEN IT HAPPENS (design/REVIVAL-2026-12.md §4, EVENTS-2026-12.md §1). Bad rows
+ * are dropped; `openHours` and the cutoff mean nothing without a row. An `end`
+ * before its `start` is the next day. A bad cutoff becomes null, the default.
+ *
+ * ⚠️ The first and last dates outlive the rows: on their own they mean "any time
+ * between these dates".
  */
-export function normaliseTimes({ times, timesUntil, hideBeforeEndMin } = {}) {
+export function normaliseTimes({
+  times, dates, timesFrom, timesUntil, openHours, hideBeforeEndMin,
+} = {}) {
   const rows = (Array.isArray(times) ? times : [])
-    .filter((t) => t && DAY_KEYS.includes(t.day) && isClock(t.start) && isClock(t.end) && t.start !== t.end)
-    .map(({ day, start, end }) => ({ day, start, end }));
-  if (!rows.length) return { times: null, timesUntil: null, hideBeforeEndMin: null };
+    .filter((t) => isSpan(t) && DAY_KEYS.includes(t.day))
+    .map(({ day, start, end, weeks }) => ({ day, start, end, weeks: normaliseWeeks(weeks) }))
+    .filter((t) => t.weeks !== undefined)
+    .map(({ weeks, ...t }) => (weeks ? { ...t, weeks } : t));
+  const once = (Array.isArray(dates) ? dates : [])
+    .filter((t) => isSpan(t) && isDay(t.date))
+    .map(({ date, start, end }) => ({ date, start, end }));
+  const has = rows.length > 0 || once.length > 0;
+  const from = isDay(timesFrom) ? timesFrom : null;
+  const until = isDay(timesUntil) ? timesUntil : null;
   return {
-    times: rows,
-    timesUntil: isDay(timesUntil) ? timesUntil : null,
-    hideBeforeEndMin: Number.isInteger(hideBeforeEndMin) && hideBeforeEndMin >= 0 ? hideBeforeEndMin : null,
+    times: rows.length ? rows : null,
+    dates: once.length ? once : null,
+    timesFrom: from,
+    timesUntil: from && until && from > until ? null : until,
+    openHours: has && openHours === true,
+    hideBeforeEndMin: has && Number.isInteger(hideBeforeEndMin) && hideBeforeEndMin >= 0 ? hideBeforeEndMin : null,
+  };
+}
+
+const MAX_TRAVEL_MIN = 600;
+const text = (v, max) => (typeof v === 'string' && v.trim() ? v.trim().slice(0, max).trim() : null);
+
+/** Travel, place and notes. Both doors (the constructor and `updateActivity`) use it. */
+export function normaliseVisit({ travelMin, place, notes } = {}) {
+  const n = Math.round(Number(travelMin));
+  return {
+    travelMin: Number.isFinite(n) && n > 0 ? Math.min(MAX_TRAVEL_MIN, n) : 0,
+    place: text(place, 200),
+    notes: text(notes, 500),
   };
 }
 
@@ -109,14 +148,18 @@ export class Activity {
     // so the picker needs a >=75m opening. It is sugar for a leading active step
     // (Decision 4: lead-in only for v1; a trailing cool-down waits until
     // something needs it).
-    this.travelMin = Number.isFinite(Number(data.travelMin)) && Number(data.travelMin) > 0
-      ? Math.round(Number(data.travelMin)) : 0;
+    Object.assign(this, normaliseVisit(data));
     // `steps` PRESENT => this is a routine, and it overrides the single core
     // block. Absent => a simple activity, exactly as before.
     this.steps = Array.isArray(data.steps) && data.steps.length
       ? data.steps.map(reviveStep) : null;
 
     Object.assign(this, normaliseTimes(data));
+  }
+
+  /** Does it happen at set times, rather than whenever there is room? */
+  get hasRows() {
+    return !!(this.times || this.dates);
   }
 
   /** Is this a routine - a chain of touchpoints - rather than one block? */
@@ -177,8 +220,13 @@ export class Activity {
       steps: this.steps ? this.steps.map((x) => ({ ...x })) : null,
       // ⚠️ Written only when set. A new key on every activity would change the
       // library's hash on every device at once and pause sync.
-      ...(this.times ? { times: this.times.map((t) => ({ ...t })) } : {}),
+      ...(this.times ? { times: this.times.map((t) => ({ ...t, ...(t.weeks ? { weeks: [...t.weeks] } : {}) })) } : {}),
+      ...(this.dates ? { dates: this.dates.map((t) => ({ ...t })) } : {}),
+      ...(this.timesFrom ? { timesFrom: this.timesFrom } : {}),
       ...(this.timesUntil ? { timesUntil: this.timesUntil } : {}),
+      ...(this.openHours ? { openHours: true } : {}),
+      ...(this.place ? { place: this.place } : {}),
+      ...(this.notes ? { notes: this.notes } : {}),
       ...(this.hideBeforeEndMin !== null ? { hideBeforeEndMin: this.hideBeforeEndMin } : {}),
     };
   }

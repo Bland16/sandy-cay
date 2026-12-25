@@ -11,7 +11,9 @@
 //
 // Nothing here schedules. It builds a plan; App commits it through the engine.
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
-import { formatHHMM, addException } from '../../core/index.js';
+import {
+  formatHHMM, addException, isTimedBooking, moveOuting, placeOuting,
+} from '../../core/index.js';
 import { DAY_FULL, DAY_NAMES, MONTHS, fmtDur } from '../format.js';
 import { needsReviewFor, movableFor, occurrencesFor, nextSameWeekday, nextFreeSlot } from '../gapActions.js';
 import Icon from '../Icon.jsx';
@@ -270,11 +272,17 @@ export function applyClearDay(sched, date, plan) {
     if (!task) continue;
     if (choice === 'next-weekday') {
       const { start, end } = nextSameWeekday(task);
+      if (isTimedBooking(sched, task)) {
+        resolved[moveOuting(sched, task.id, start).rejected ? 'left' : 'moved'] += 1;
+        continue;
+      }
       sched.updateTask(task.id, { startTime: start, endTime: end });
       resolved.moved += 1;
     } else if (choice === 'next-free') {
       const slot = nextFreeSlot(sched, task, date);
-      if (slot) {
+      if (slot && isTimedBooking(sched, task)) {
+        resolved[placeOuting(sched, task.id, slot.start).rejected ? 'left' : 'moved'] += 1;
+      } else if (slot) {
         sched.updateTask(task.id, { startTime: slot.start, endTime: slot.end });
         resolved.moved += 1;
       } else {

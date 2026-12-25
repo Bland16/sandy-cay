@@ -203,6 +203,7 @@ export function getSatisfactionMatrix(schedule, weekStartDate) {
 export function snapshot(schedule, weekStartDate) {
   const rec = {};
   for (const t of schedule.getTasksForWeek(weekStartDate)) {
+    if (t.travelTo) continue; // moves with its booking, which is counted
     rec[t.id] = { start: t.startTime.getTime(), end: t.endTime.getTime() };
   }
   return rec;

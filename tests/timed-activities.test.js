@@ -127,7 +127,7 @@ describe('adding it', () => {
 });
 
 describe('what is stored', () => {
-  it('bad rows are dropped at both doors, and no rows removes all three fields', () => {
+  it('bad rows are dropped at both doors, and no rows removes the cutoff but keeps the dates', () => {
     const bad = [{ day: 'mon', start: '19:00', end: '19:00' }, { day: 'xyz', start: '01:00', end: '02:00' }, { day: 'tue', start: '25:00', end: '26:00' }, null];
     expect(new Activity({ label: 'A', times: [...bad, MON_EVENING.times[0]], timesUntil: '2027-02-31', hideBeforeEndMin: -5 }).toJSON())
       .toMatchObject(MON_EVENING);

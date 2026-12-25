@@ -29,7 +29,8 @@ describe('Something To Do', () => {
     expect(screen.getByText(/Mon 19:00–21:00 · would move Reading/)).toBeTruthy();
     fireEvent.click(screen.getByRole('button', { name: /Add it — 19:00/ }));
     expect(toast.mock.calls[0][0]).toBe('Line dancing → 19:00 · moved Reading');
-    expect(screen.queryByText('Line dancing')).toBeNull();
+    // Next Monday's is still under Coming up.
+    expect(screen.queryByRole('button', { name: /^Line dancing/ })).toBeNull();
   });
 
   it('names what is in the way, with no button', () => {

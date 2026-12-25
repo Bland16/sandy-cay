@@ -1,71 +1,136 @@
-// TimesEditor — "happens at set times" for one activity (REVIVAL-2026-12 §4).
+// TimesEditor — when one activity happens (REVIVAL-2026-12 §4, EVENTS-2026-12 §6).
 //
-// A row being typed is held HERE and reaches the activity only once both of its
-// times are valid. The model drops an invalid row, so saving per keystroke would
+// Anything incomplete is held HERE, with a message, and reaches the activity only
+// once it is valid. The model drops an invalid row, so saving per keystroke would
 // delete the row under the cursor.
 import { useRef, useState } from 'react';
 import { DAY_KEYS, DAY_FULL } from '../format.js';
 
-const isComplete = (r) => !!r.start && !!r.end && r.start !== r.end;
-const pick = ({ day, start, end }) => ({ day, start, end });
+const FIRST_YEAR = '2000'; // a year being typed passes through 0002 and 0020
+const WEEKS = [[1, '1st'], [2, '2nd'], [3, '3rd'], [4, '4th'], [5, '5th'], ['last', 'last']];
+
+/** What is still missing from a row, or null when it can be saved. */
+function rowProblem(r) {
+  if (!r.start || !r.end || r.start === r.end) return 'Saved once both times are set and different.';
+  if (r.repeats === 'weeks' && !r.weeks.length) return 'Saved once a week is ticked.';
+  if (r.repeats === 'date' && r.date < FIRST_YEAR) return 'Saved once the date is set.';
+  return null;
+}
+const toSaved = ({ repeats, day, date, weeks, start, end }) => (repeats === 'date'
+  ? { date, start, end }
+  : { day, start, end, ...(repeats === 'weeks' ? { weeks } : {}) });
+
 let nextKey = 0;
-const asRow = (t) => { nextKey += 1; return { ...t, key: nextKey, saved: t.start ? t : null }; };
+const asRow = (saved) => {
+  nextKey += 1;
+  return {
+    day: 'mon', date: '', weeks: [], start: '', end: '', ...saved,
+    repeats: saved && saved.date ? 'date' : saved && saved.weeks ? 'weeks' : 'every',
+    key: nextKey,
+    saved,
+  };
+};
 
 export default function TimesEditor({ activity, patch }) {
-  const [rows, setRows] = useState(() => (activity.times || []).map(asRow));
-
+  const [rows, setRows] = useState(() => [...(activity.times || []), ...(activity.dates || [])].map(asRow));
+  const [range, setRange] = useState({ from: activity.timesFrom || '', until: activity.timesUntil || '' });
   const addRef = useRef(null);
 
   const update = (next) => {
-    const settled = next.map((r) => (isComplete(r) ? { ...r, saved: pick(r) } : r));
+    const settled = next.map((r) => (rowProblem(r) ? r : { ...r, saved: toSaved(r) }));
     setRows(settled);
-    patch({ times: settled.map((r) => r.saved).filter(Boolean) });
+    const saved = settled.map((r) => r.saved).filter(Boolean);
+    patch({ times: saved.filter((t) => t.day), dates: saved.filter((t) => t.date) });
   };
-  const change = (key, field) => (e) => update(rows.map((r) => (r.key === key ? { ...r, [field]: e.target.value } : r)));
+  const set = (key, changes) => update(rows.map((r) => (r.key === key ? { ...r, ...changes } : r)));
+  const toggleWeek = (r, w) => set(r.key, { weeks: r.weeks.includes(w) ? r.weeks.filter((x) => x !== w) : [...r.weeks, w] });
+
+  const rangeProblem = ({ from, until }) => {
+    if ((from && from < FIRST_YEAR) || (until && until < FIRST_YEAR)) return 'Saved once the year is typed in full.';
+    return from && until && from > until ? 'Saved once the first date is before the last.' : null;
+  };
+  const changeRange = (field) => (e) => {
+    const next = { ...range, [field]: e.target.value };
+    setRange(next);
+    if (!rangeProblem(next)) patch({ timesFrom: next.from || null, timesUntil: next.until || null });
+  };
 
   return (
     <div className="field stack">
+      <span className="flabel">when</span>
+      <div className="fctl">
+        <label className="runit" htmlFor="times-from">first date (optional)</label>
+        <input id="times-from" className="control" type="date" value={range.from} onChange={changeRange('from')} />
+      </div>
+      <div className="fctl">
+        <label className="runit" htmlFor="times-until">last date (optional)</label>
+        <input id="times-until" className="control" type="date" value={range.until} onChange={changeRange('until')} />
+      </div>
+      {rangeProblem(range) && <div className="field-help" role="status">{rangeProblem(range)}</div>}
+
       <span className="flabel">happens at set times</span>
       {rows.map((r, i) => {
         const n = `Time ${i + 1}`;
+        const problem = rowProblem(r);
         return (
           <div className="fctl" key={r.key} role="group" aria-label={n}>
-            <select className="control" value={r.day} onChange={change(r.key, 'day')} aria-label={`${n} day`}>
-              {DAY_KEYS.map((k, d) => <option key={k} value={k}>{DAY_FULL[d]}</option>)}
+            <select className="control" value={r.repeats} onChange={(e) => set(r.key, { repeats: e.target.value })} aria-label={`${n} repeats`}>
+              <option value="every">every week</option>
+              <option value="weeks">certain weeks</option>
+              <option value="date">one date</option>
             </select>
-            <input className="control" type="time" value={r.start} onChange={change(r.key, 'start')} aria-label={`${n} start`} />
+            {r.repeats === 'date' ? (
+              <input className="control" type="date" value={r.date} onChange={(e) => set(r.key, { date: e.target.value })} aria-label={`${n} date`} />
+            ) : (
+              <select className="control" value={r.day} onChange={(e) => set(r.key, { day: e.target.value })} aria-label={`${n} day`}>
+                {DAY_KEYS.map((k, d) => <option key={k} value={k}>{DAY_FULL[d]}</option>)}
+              </select>
+            )}
+            {r.repeats === 'weeks' && (
+              <div className="weekticks" role="group" aria-label={`${n} weeks of the month`}>
+                {WEEKS.map(([w, label]) => (
+                  <label key={w}>
+                    <input type="checkbox" checked={r.weeks.includes(w)} onChange={() => toggleWeek(r, w)} /> {label}
+                  </label>
+                ))}
+              </div>
+            )}
+            <input className="control" type="time" value={r.start} onChange={(e) => set(r.key, { start: e.target.value })} aria-label={`${n} start`} />
             <span className="rdash">–</span>
-            <input className="control" type="time" value={r.end} onChange={change(r.key, 'end')} aria-label={`${n} end`} />
+            <input className="control" type="time" value={r.end} onChange={(e) => set(r.key, { end: e.target.value })} aria-label={`${n} end`} />
             <button type="button" className="btn2 ghost timeremove" onClick={() => { update(rows.filter((x) => x.key !== r.key)); addRef.current.focus(); }} aria-label={`Remove ${n.toLowerCase()}`}>
               remove
             </button>
-            {!isComplete(r) && <span className="field-help">Saved once both times are set and different.</span>}
+            {problem && <span className="field-help">{problem}</span>}
           </div>
         );
       })}
-      <button ref={addRef} type="button" className="btn2 ghost" onClick={() => setRows([...rows, asRow({ day: 'mon', start: '', end: '' })])}>
+      <button ref={addRef} type="button" className="btn2 ghost" onClick={() => setRows([...rows, asRow(null)])}>
         ＋ Add a time
       </button>
-      {activity.times && (
+      {activity.hasRows && (
         <>
-          <div className="fctl">
-            <label className="runit" htmlFor="times-until">last date (optional)</label>
-            <input id="times-until" className="control" type="date" defaultValue={activity.timesUntil || ''} onChange={(e) => patch({ timesUntil: e.target.value || null })} />
-          </div>
-          <div className="fctl">
-            <label className="runit" htmlFor="times-hide">stop offering</label>
-            <input
-              id="times-hide"
-              className="control num"
-              type="number"
-              min="0"
-              step="5"
-              defaultValue={activity.hideBeforeEndMin ?? 90}
-              onChange={(e) => patch({ hideBeforeEndMin: e.target.value === '' ? null : Number(e.target.value) })}
-            />
-            <span className="runit">minutes before it ends</span>
-          </div>
-          <div className="field-help">Something To Do offers it on those days only.</div>
+          <label className="openhours">
+            <input type="checkbox" checked={activity.openHours} onChange={(e) => patch({ openHours: e.target.checked })} /> Open hours: drop in any time
+          </label>
+          {!activity.openHours && (
+            <>
+              <div className="fctl">
+                <label className="runit" htmlFor="times-hide">stop offering</label>
+                <input
+                  id="times-hide"
+                  className="control num"
+                  type="number"
+                  min="0"
+                  step="5"
+                  defaultValue={activity.hideBeforeEndMin ?? ''}
+                  onChange={(e) => patch({ hideBeforeEndMin: e.target.value === '' ? null : Number(e.target.value) })}
+                />
+                <span className="runit">minutes before it ends</span>
+              </div>
+              <div className="field-help">Left blank: 90 minutes before the end, or when it is time to leave if that is later.</div>
+            </>
+          )}
         </>
       )}
     </div>

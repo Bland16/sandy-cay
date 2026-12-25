@@ -6,9 +6,12 @@ import { useState } from 'react';
 import {
   addMinutes, atTime, addDays, dateKey, formatHHMM, placementFrom,
   addException, splitPeriod, periodFor, temporaryChange, endRecurrence, dayStart, dateFromKey,
-  untilAfterLastRun,
+  untilAfterLastRun, bookingOf, isTimedBooking, moveOuting, resizeOuting, placeOuting, removeOuting,
+  freedBy, findOutingSlots,
 } from '../../../core/index.js';
-import { DAY_NAMES, fmtRange } from '../../format.js';
+import { DAY_NAMES, fmtRange, outingMovedText } from '../../format.js';
+import { useDraft } from '../../useDraft.js';
+import OutingInfo from './OutingInfo.jsx';
 import { modelFromTask, buildRecurrence, windowsForOption, optionFromPeriod } from '../../recurrenceModel.js';
 import PanelHeader from '../PanelHeader.jsx';
 import DurationControl from '../DurationControl.jsx';
@@ -48,6 +51,9 @@ export default function TaskPanel({ task, sched, mutate, weekStart, onClose, sho
   const [extraDay, setExtraDay] = useState(0);
   const [extraStart, setExtraStart] = useState('18:00');
 
+  // Finished with, not per key, for an event or its travel (EVENTS-2026-12 §2).
+  const startDraft = useDraft(formatHHMM(task.startTime), (v) => setStart(v));
+
   if (!editable) {
     return (<><PanelHeader title={task.title} sub="occurrence" onClose={onClose} /><p className="empty">This occurrence's task is gone.</p></>);
   }
@@ -60,6 +66,17 @@ export default function TaskPanel({ task, sched, mutate, weekStart, onClose, sho
   // the same rating; writing it would make Friday's gym overwrite Monday's, and
   // leave retrain() seeing ONE sample no matter how many sessions were rated.
   const sat = (isOcc ? task.satisfaction : editable.satisfaction) || {};
+
+  // An event with a session or travel, or that travel: outing.js places the pair.
+  const isTravel = !!editable.travelTo;
+  const booking = bookingOf(sched, editable);
+  const isPair = isTravel || isTimedBooking(sched, editable);
+  const moveBoth = (act) => {
+    const r = mutate(act);
+    const said = r.rejected ? r.reason : outingMovedText(booking, r);
+    if (said) showToast(said);
+    return r;
+  };
 
   const upd = (changes) => mutate((s) => s.updateTask(editable.id, changes));
 
@@ -76,14 +93,22 @@ export default function TaskPanel({ task, sched, mutate, weekStart, onClose, sho
 
   const setDuration = (mins) => {
     if (isOcc) return; // occurrence duration is governed by the pattern window
+    if (isPair) {
+      moveBoth((s) => (isTravel
+        ? resizeOuting(s, editable.id, 'start', addMinutes(task.endTime, -mins))
+        : resizeOuting(s, editable.id, 'end', addMinutes(task.startTime, mins))));
+      return;
+    }
     upd({ endTime: addMinutes(task.startTime, mins) });
   };
   const setDay = (idx) => {
     const start = atTime(addDays(weekStart, idx), formatHHMM(task.startTime));
+    if (isPair) { moveBoth((s) => moveOuting(s, editable.id, start)); return; }
     upd({ startTime: start, endTime: addMinutes(start, durMin) });
   };
   const setStart = (hhmm) => {
     const start = atTime(dayStart(task.startTime), hhmm);
+    if (isPair) { moveBoth((s) => moveOuting(s, editable.id, start)); return; }
     upd({ startTime: start, endTime: addMinutes(start, durMin) });
   };
   const setShells = (n) => updSatisfaction({ overall: n });
@@ -212,11 +237,10 @@ export default function TaskPanel({ task, sched, mutate, weekStart, onClose, sho
     const from = placementFrom(weekStart);
     const weekEnd = addDays(weekStart, 6);
     const horizon = addDays(from, sched.config.maxPlacementLookahead);
-    const found = sched.findFreeSlots({
-      from,
-      to: weekEnd.getTime() < horizon.getTime() ? horizon : weekEnd,
-      durationMin: durMin,
-    });
+    const to = weekEnd.getTime() < horizon.getTime() ? horizon : weekEnd;
+    const found = isPair
+      ? findOutingSlots(sched, booking.id, { from, to })
+      : sched.findFreeSlots({ from, to, durationMin: durMin });
     setSlots(found.slice(0, 6));
   };
 
@@ -238,6 +262,11 @@ export default function TaskPanel({ task, sched, mutate, weekStart, onClose, sho
    * handles it in pass 1 without emitting twice.
    */
   const placeAt = (slot) => {
+    if (isPair) {
+      const r = moveBoth((s) => placeOuting(s, booking.id, slot.start));
+      if (!r.rejected) setSlots(null);
+      return;
+    }
     if (isOcc) {
       mutate((s) => {
         const parent = s.tasks.find((t) => t.id === editable.id);
@@ -261,11 +290,11 @@ export default function TaskPanel({ task, sched, mutate, weekStart, onClose, sho
   };
 
   const del = (mode) => {
-    const gap = freedGap();
+    const gap = editable.recurrence ? freedGap() : freedBy(sched, editable.id);
     mutate((s) => {
       const parent = s.tasks.find((t) => t.id === editable.id);
       if (!parent) return;
-      if (!parent.recurrence) { s.removeTask(parent.id); return; }
+      if (!parent.recurrence) { removeOuting(s, parent.id); return; }
       if (mode === 'occurrence') addException(parent, task.occurrenceDate || dateKey(task.startTime), 'skip');
       else if (mode === 'future') endRecurrence(parent, task.startTime);
       else s.removeTask(parent.id);
@@ -285,10 +314,13 @@ export default function TaskPanel({ task, sched, mutate, weekStart, onClose, sho
         onClose={onClose}
       />
 
-      <div className="fieldrow">
-        <div className="flabel">Title</div>
-        <input className="input" value={editable.title} onChange={(e) => upd({ title: e.target.value || editable.title })} />
-      </div>
+      {!isTravel && (
+        <div className="fieldrow">
+          <div className="flabel">Title</div>
+          <input className="input" value={editable.title} onChange={(e) => upd({ title: e.target.value || editable.title })} />
+        </div>
+      )}
+      {booking && <OutingInfo sched={sched} booking={booking} />}
 
       {!isOcc && (
         <div className="fieldrow split">
@@ -300,16 +332,20 @@ export default function TaskPanel({ task, sched, mutate, weekStart, onClose, sho
           </div>
           <div style={{ flex: 1 }}>
             <div className="flabel">Start</div>
-            <input className="timein" style={{ width: '100%' }} type="time" value={formatHHMM(task.startTime)} onChange={(e) => setStart(e.target.value)} />
+            <input className="timein" style={{ width: '100%' }} type="time" aria-label="Start" {...(isPair
+              ? { value: startDraft.value, onChange: (e) => startDraft.hold(e.target.value), onBlur: startDraft.commit, onKeyDown: startDraft.onKeyDown }
+              : { value: formatHHMM(task.startTime), onChange: (e) => setStart(e.target.value) })} />
           </div>
         </div>
       )}
 
       <div className="fieldrow">
         <div className="flabel">{fmtRange(task)} · duration</div>
-        {isOcc ? <p className="psub-note">Occurrence length follows the pattern below.</p> : <DurationControl minutes={durMin} onChange={setDuration} />}
+        {isOcc ? <p className="psub-note">Occurrence length follows the pattern below.</p> : <DurationControl minutes={durMin} onChange={setDuration} onRelease={isPair} />}
       </div>
 
+      {/* Travel takes these from its event, or has none. */}
+      {!isTravel && <>
       <div className="fieldrow">
         <div className="flabel">Tags</div>
         <TagEditor tags={editable.tags} onChange={(tags) => upd({ tags })} suggestions={tagsInUse(sched).filter((t) => !sched.isTagRetired(t))} />
@@ -332,6 +368,7 @@ export default function TaskPanel({ task, sched, mutate, weekStart, onClose, sho
         </div>
       </div>
 
+      {!isPair && <>
       <div className="divide" />
       <div className="fieldrow">
         <div className="flabel">Recurrence</div>
@@ -355,6 +392,8 @@ export default function TaskPanel({ task, sched, mutate, weekStart, onClose, sho
           </div>
         )}
       </div>
+
+      </>}
 
       <div className="divide" />
       <div className="fieldrow">
@@ -388,6 +427,8 @@ export default function TaskPanel({ task, sched, mutate, weekStart, onClose, sho
         <p className="psub-note" style={{ marginTop: 4 }}>Optional — click a facet to cycle: <b>=</b> just right · <b>↑</b> more · <b>↓</b> less.</p>
       </div>
 
+      </>}
+
       <div className="fieldrow">
         <button type="button" className="btn" onClick={doFind}><Icon name="spyglass" /> Find another time</button>
         {slots && (
@@ -404,7 +445,7 @@ export default function TaskPanel({ task, sched, mutate, weekStart, onClose, sho
       </div>
 
       <div className="rowbtns">
-        <button type="button" className="btn" onClick={duplicate}>Duplicate</button>
+        {!isTravel && <button type="button" className="btn" onClick={duplicate}>Duplicate</button>}
         <button type="button" className="btn danger" onClick={() => setConfirmDelete(true)}>Delete</button>
       </div>
 

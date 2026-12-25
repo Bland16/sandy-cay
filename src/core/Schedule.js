@@ -4,7 +4,8 @@
 import { Task } from './Task.js';
 import { Zone } from './Zone.js';
 import { Bucket } from './Bucket.js';
-import { Activity, normaliseTimes } from './Activity.js';
+import { Activity, normaliseTimes, normaliseVisit } from './Activity.js';
+import { mirrorToTravel } from './outing.js';
 import { DayNote } from './DayNote.js';
 import { Todo } from './Todo.js';
 import { Commitment } from './Commitment.js';
@@ -392,6 +393,7 @@ export class Schedule {
       t[key] = changes[key];
     }
     if (timeChanged) t.placedBy = 'user';
+    if (t.outing) mirrorToTravel(this, t);
     this._snapshotEnergy(t, changes);
     this._touch();
     return t;
@@ -967,7 +969,7 @@ export class Schedule {
     const a = this.activities.find((x) => x.id === id);
     if (!a) return null;
     Object.assign(a, changes);
-    Object.assign(a, normaliseTimes(a)); // this door assigns unchecked
+    Object.assign(a, normaliseTimes(a), normaliseVisit(a)); // this door assigns unchecked
     this._touch();
     return a;
   }

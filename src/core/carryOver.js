@@ -4,6 +4,7 @@
 // as placedBy:'auto', incrementing history.carriedCount.
 
 import { addDays, dayStart } from './time.js';
+import { isOutingBlock, mirrorToTravel } from './outing.js';
 import { intervalsOf, placeTask, recurrenceIntervals } from './placement.js';
 
 /**
@@ -32,6 +33,7 @@ export function carryOver(schedule, fromWeekStart, toWeekStart, opts = {}) {
   for (const t of schedule.tasks) {
     if (t.chunking) continue;
     if (t.completion !== null) continue;
+    if (isOutingBlock(schedule, t)) continue; // the event has been and gone
     // Belongs to the source week?
     const idx = t.getDayIndex(fromWs);
     if (idx < 0 || idx > 6) continue;
@@ -66,12 +68,13 @@ export function letThemGo(schedule, fromWeekStart, opts = {}) {
   const fromWs = dayStart(fromWeekStart);
   const released = [];
   for (const t of schedule.tasks) {
-    if (t.chunking || t.recurrence) continue;
+    if (t.chunking || t.recurrence || t.travelTo) continue; // travel goes with its booking
     if (t.completion !== null) continue;
     const idx = t.getDayIndex(fromWs);
     if (idx < 0 || idx > 6) continue;
     if (t.endTime.getTime() >= now.getTime()) continue;
     t.completion = 'skipped';
+    mirrorToTravel(schedule, t);
     released.push(t);
   }
   return released;

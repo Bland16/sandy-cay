@@ -6,6 +6,7 @@
 // that vanishes without an error.
 
 import { addDays, dateFromKey, dateKey, dayStart, gridDayOf, weekStart as weekStartOf } from './time.js';
+import { bookingOf, removeOuting } from './outing.js';
 import { dateOfOccurrence, ensureWindowSeqs, expandRecurrence, periodActiveOn } from './recurrence.js';
 
 const MIN_TASKS_PER_WEEK = 3;
@@ -56,7 +57,7 @@ function mergeSpans(spans) {
  */
 export function suggestStretch(schedule, now = new Date()) {
   const thisWeek = weekStartOf(gridDayOf(now));
-  const counted = schedule.tasks.filter(isCounted).map((t) => gridDayOf(t.startTime));
+  const counted = schedule.tasks.filter((t) => isCounted(t) && !t.travelTo).map((t) => gridDayOf(t.startTime));
   const perWeek = new Map();
   for (const d of counted) {
     const k = dateKey(weekStartOf(d));
@@ -129,6 +130,7 @@ export function planTidy(schedule, firstDay, lastDay) {
   const plan = { firstDay, lastDay, remove: [], endRepeats: [], resumed: [], keep: [] };
   for (const t of schedule.tasks) {
     if (t.chunking) continue;
+    if (t.travelTo && bookingOf(schedule, t)) continue; // goes or stays with its booking
     if (t.recurrence) {
       const sessions = sessionsIn(t, firstDay, lastDay);
       if (sessions.some((o) => !isLived(o))) {
@@ -248,7 +250,7 @@ export function applyTidy(schedule, plan, { removeIds = plan.remove, endIds = pl
   let skipped = 0;
   for (const id of removeIds) {
     const t = schedule.tasks.find((x) => x.id === id);
-    if (t && isRemovable(t, firstDay, lastDay)) { schedule.removeTask(id); removed += 1; } else skipped += 1;
+    if (t && isRemovable(t, firstDay, lastDay)) { removeOuting(schedule, id); removed += 1; } else skipped += 1;
   }
   for (const id of endIds) {
     const t = schedule.tasks.find((x) => x.id === id);

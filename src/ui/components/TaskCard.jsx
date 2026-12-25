@@ -2,7 +2,7 @@
 // meaning, tint reinforces — FRONTEND-SPEC §9). Clicking the body opens the task
 // panel; the bottom-left check control cycles completion (case 3D).
 import Icon from '../Icon.jsx';
-import { fmtRange } from '../format.js';
+import { fmtRange, fmtTime } from '../format.js';
 
 const PROTECTED = ['rest', 'break', 'recovery'];
 
@@ -104,7 +104,7 @@ export default function TaskCard({
       tabIndex={0}
       title={bucketNames || undefined}
       /* compact cards hide the .tm line, so the span lives in the name */
-      aria-label={bucketNames ? `${task.title} · ${fmtRange(task)} · ${bucketNames}` : `${task.title} · ${fmtRange(task)}`}
+      aria-label={[task.title, fmtRange(task), joinedLate(task) && beganText(task), bucketNames].filter(Boolean).join(' · ')}
       aria-grabbed={dragging ? 'true' : undefined}
       onPointerDown={movable ? (e) => onMoveStart(e, task, compact) : undefined}
       onClick={() => onOpen(task)}
@@ -125,7 +125,8 @@ export default function TaskCard({
         </>
       )}
       <CardFace task={task} compact={compact} deadlineChip={deadlineChip} />
-      <button
+      {/* Travel is marked with its event, never on its own. */}
+      {!task.travelTo && <button
         type="button"
         className="checkctl"
         title="Mark done"
@@ -134,10 +135,15 @@ export default function TaskCard({
         onClick={(e) => { e.stopPropagation(); onToggleComplete(task); }}
       >
         {task.completion === 'done' && <Icon name="check" />}
-      </button>
+      </button>}
     </div>
   );
 }
+
+/** An event that has been going for a while when you arrive. */
+const joinedLate = ({ outing, startTime }) => !!outing && outing.start !== null && outing.stayMin === null
+  && startTime.getTime() > outing.start && startTime.getTime() < outing.end;
+const beganText = ({ outing }) => `began ${fmtTime(new Date(outing.start))}`;
 
 /** The card's contents — shared by the real card and its drag ghost. */
 function CardFace({ task, compact, deadlineChip }) {
@@ -146,6 +152,7 @@ function CardFace({ task, compact, deadlineChip }) {
       <Badges task={task} />
       <div className="t">{task.title}</div>
       {!compact && <div className="tm">{fmtRange(task)}</div>}
+      {!compact && joinedLate(task) && <div className="sub">{beganText(task)}</div>}
       {!compact && isChunk(task) && <div className="sub">project chunk</div>}
       {!compact && task.schedulingInfo && <div className="sub">{task.schedulingInfo}</div>}
       {!compact && deadlineChip && (

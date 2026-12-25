@@ -41,9 +41,32 @@ export default function ActivityEditor({ sched, mutate, activityId, onBack, sugg
           </select>
         </div>
       </div>
-      <TimesEditor key={a.id} activity={a} patch={patch} />
-      {/* A set time IS the length, so the range would be a second answer. */}
-      {!a.times && <div className="field stack">
+      {!a.isRoutine && <TimesEditor key={a.id} activity={a} patch={patch} />}
+      {!a.isRoutine && (
+        <>
+          <div className="field">
+            <label className="flabel" htmlFor="act-travel">travel before</label>
+            <div className="fctl">
+              <input id="act-travel" className="control num" type="number" min="0" max="600" step="5" defaultValue={a.travelMin || ''} onChange={(e) => patch({ travelMin: Number(e.target.value) })} />
+              <span className="runit">minutes, booked as its own block</span>
+            </div>
+          </div>
+          <div className="field">
+            <label className="flabel" htmlFor="act-place">place and stop</label>
+            <div className="fctl">
+              <input id="act-place" className="control grow" maxLength={200} defaultValue={a.place || ''} onBlur={(e) => patch({ place: e.target.value })} />
+            </div>
+          </div>
+          <div className="field stack">
+            <label className="flabel" htmlFor="act-notes">notes</label>
+            <div className="fctl">
+              <textarea id="act-notes" className="control grow" rows={3} maxLength={500} defaultValue={a.notes || ''} onBlur={(e) => patch({ notes: e.target.value })} />
+            </div>
+          </div>
+        </>
+      )}
+      {/* An event's time IS its length, so the range would be a second answer. */}
+      {(!a.hasRows || a.openHours) && <div className="field stack">
         <span className="flabel">length</span>
         <div className="fctl rangefield">
           <input className="control num" type="number" min="15" step="5" value={a.durationMin} onChange={(e) => { const min = clampMin(e.target.value); patch({ durationMin: min, durationMax: Math.max(min, a.durationMax) }); }} aria-label={`${a.label} minimum minutes`} />

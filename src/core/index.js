@@ -24,7 +24,13 @@ export {
   gridDayOf, DAY_START_HOUR,
 } from './time.js';
 export { chooseConflictStrategy, strategyCosts, resolveDropConflicts, classifyBlockers } from './conflicts.js';
-export { timedSessionOn, timedActivities, placeTimedActivity } from './timed.js';
+export {
+  sessionsOn, timedSessionOn, timedActivities, upcomingEvents, placeTimedActivity,
+} from './timed.js';
+export {
+  travelFor, bookingOf, isTimedBooking, isOutingBlock, outingAfter, moveOuting, resizeOuting, placeOuting,
+  bookOuting, removeOuting, mirrorToTravel, freedBy, findOutingSlots, markOuting, outingSpans, repairOutings,
+} from './outing.js';
 export { rippleShift } from './ripple.js';
 export { evacuateDay, blockRange } from './evacuate.js';
 export { isFullDayBlocker, planBlockerConversion, convertBlockersToDayNotes } from './blockersToNotes.js';

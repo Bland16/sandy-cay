@@ -27,7 +27,9 @@ import {
   outsideEdits, seedBaseline, baselineAfterPass, forcePushPlan, recordLocalHalf,
 } from '../core/syncPlan.js';
 import { libraryFrom, libraryGate, applyLibrary } from '../core/googleLibrary.js';
-import { Schedule, defaultConfig, seedStarterBuckets, dateFromKey } from '../core/index.js';
+import {
+  Schedule, Task, defaultConfig, seedStarterBuckets, dateFromKey, outingSpans, repairOutings,
+} from '../core/index.js';
 import {
   makeApi, pull, applyPlan, pushLibrary, inspectCalendar, encodeNoteParts, encodeBlockedParts,
   encodeTodoParts,
@@ -96,6 +98,31 @@ export function applyLocal(sched, plan) {
   for (const task of plan.adopt) { sched.upsertTaskFromJSON(task); adopted += 1; }
   for (const id of plan.deleteLocal) { if (sched.removeTask(id)) removed += 1; }
   return { adopted, removed };
+}
+
+/**
+ * After `applyLocal`: keep each event together with its travel (EVENTS-2026-12
+ * §2). Runs once the sync record is saved, so it reads as an ordinary local edit
+ * and the next pass sends it.
+ *
+ * ⚠️ RETURNS THE ENTRIES, with some made to match nothing so they ARE sent: a
+ * repair may restore exactly what was last synced, which would look like nothing
+ * to send; and an event edited in Google must be told the times it now has
+ * (`sc.t`), or dragging it back there would not read as an edit. Only those:
+ * resending everything adopted would have two devices answering each other forever.
+ * @param before `outingSpans` taken just before `applyLocal`
+ */
+export function repairAfterSync(sched, before, plan, remoteTasks, entries) {
+  const adopted = new Map(plan.adopt.filter((t) => t.outing || t.travelTo).map((t) => [t.id, t]));
+  const editedIds = remoteTasks.filter((r) => r.editedInGoogle && adopted.has(r.task.id)).map((r) => r.task.id);
+  repairOutings(sched, before, { deletedIds: plan.deleteLocal, editedIds });
+
+  const out = { ...entries };
+  for (const [id, was] of adopted) {
+    const live = sched.tasks.find((t) => t.id === id);
+    if (live && out[id] && (editedIds.includes(id) || taskHash(live.toJSON()) !== taskHash(Task.fromJSON(was).toJSON()))) out[id] = { ...out[id], hash: '' };
+  }
+  return out;
 }
 
 /** GS-11. The same, for day notes — through the STORE's door, not the form's. */
@@ -671,6 +698,7 @@ export function useGoogleSync({
       if (blockedPlan.adopt.length || blockedPlan.deleteLocal.length) mutate((s) => applyLocalBlocked(s, blockedPlan));
       if (todoPlan.adopt.length || todoPlan.deleteLocal.length) mutate((s) => applyLocalTodos(s, todoPlan));
 
+      const spansBefore = outingSpans(sched);
       if (plan.adopt.length || plan.deleteLocal.length) {
         mutate((s) => applyLocal(s, plan));
       }
@@ -728,6 +756,10 @@ export function useGoogleSync({
       };
       stateRef.current.seen = baseline.current;
       persist(stateRef.current);
+      if (plan.adopt.some((t) => t.outing || t.travelTo) || plan.deleteLocal.some((id) => spansBefore.has(id))) {
+        stateRef.current.entries = mutate((s) => repairAfterSync(s, spansBefore, plan, remote.tasks, stateRef.current.entries));
+        persist(stateRef.current);
+      }
       if (libPushError) {
         setStatus('error');
         setLastError(`Your tasks synced, but your setup could not be saved to the calendar: ${libPushError}`);
