@@ -201,6 +201,11 @@ describe('the editor', () => {
     Object.defineProperty(until, 'validity', { configurable: true, value: { badInput: true } });
     fireEvent.change(until, { target: { value: '' } });
     expect([s.activities[0].timesUntil, screen.getByRole('status').textContent]).toEqual([savedUntil, 'Saved once the date is typed in full.']);
+    const from = screen.getByLabelText('first date (optional)');
+    const savedFrom = s.activities[0].timesFrom;
+    change('first date (optional)', '2027-01-02'); // the other one is still half typed
+    expect([s.activities[0].timesUntil, s.activities[0].timesFrom]).toEqual([savedUntil, savedFrom]);
+    fireEvent.change(from, { target: { value: savedFrom || '' } });
     delete until.validity;
     change('last date (optional)', savedUntil);
     change('first date (optional)', '0020-01-01');

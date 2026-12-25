@@ -18,7 +18,13 @@ const stamp = () => { clock += 1000; return new Date(clock).toISOString(); };
 const api = {
   listAll: async () => [...events.values()].map((e) => structuredClone(e)),
   insert: async (_c, body) => { const id = `ev${events.size + 1}-${clock}`; events.set(id, { ...body, id, updated: stamp() }); return events.get(id); },
-  patch: async (_c, id, body) => { events.set(id, { ...events.get(id), ...body, updated: stamp() }); return events.get(id); },
+  // As Google does: private properties an update leaves out are KEPT.
+  patch: async (_c, id, body) => {
+    const was = events.get(id);
+    const kept = { ...was.extendedProperties?.private, ...body.extendedProperties?.private };
+    events.set(id, { ...was, ...body, extendedProperties: { private: kept }, updated: stamp() });
+    return events.get(id);
+  },
   remove: async (_c, id) => { events.delete(id); },
 };
 const device = () => ({ s: new Schedule({}), state: emptyState(), baseline: null });
@@ -183,6 +189,21 @@ describe('changed on another device', () => {
     await sync(laptopFirst ? laptop : phone);
     await settle();
     both(['15:15-16:00', '16:00-19:00']);
+  });
+
+  it('a booking left with only its place still settles when moved', async () => {
+    const a = laptop.s.addActivity({ label: 'Museum', tags: [], travelMin: 45, place: 'Main St' });
+    laptop.s.placeActivity(a, at(10), 150, { now: NOW });
+    await settle();
+    removeOuting(laptop.s, pair(laptop).travel.id);
+    await settle();
+    const { task } = pair(laptop);
+    laptop.s.updateTask(task.id, { startTime: at(14), endTime: at(15) });
+    await settle();
+    both([null, '14:00-15:00']);
+    inGoogle('Museum', { start: at(16), end: at(17) });
+    await settle();
+    both([null, '16:00-17:00']);
   });
 
   it('ticking early is not an edit in Google, though Google drops the milliseconds', async () => {

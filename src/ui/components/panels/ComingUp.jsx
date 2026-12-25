@@ -22,13 +22,13 @@ export default function ComingUp({ entries, onAdd }) {
           <h4>{dateText(list[0].start)}</h4>
           <ul>
             {list.map((e) => {
-              const { activity, start, end, leaveAt, clash, booked } = e;
+              const { activity, start, end, leaveAt, arriveAt, clash, booked } = e;
               const key = `${activity.id}:${start.getTime()}`;
               const blocked = clash && !clash.movable;
               const facts = [
                 `${activity.openHours ? 'open ' : ''}${fmtTime(start)}–${fmtTime(end)}`,
                 activity.place,
-                activity.travelMin ? `leave ${fmtTime(leaveAt)}` : null,
+                leaveAt < arriveAt ? `leave ${fmtTime(leaveAt)}` : null,
                 clash && `${blocked ? 'in the way:' : 'would move'} ${clash.titles.join(', ')}`,
               ].filter(Boolean);
               return (

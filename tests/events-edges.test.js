@@ -55,6 +55,14 @@ describe('events, at the edges', () => {
     for (const stayMin of [0, -5, 'x']) expect(Task.fromJSON({ ...json, outing: { ...json.outing, stayMin } }).outing.stayMin).toBeNull();
   });
 
+  it('keeps a very short visit a visit through a reload', () => {
+    const { task } = book(add({ travelMin: 0, times: [{ day: 'mon', start: '10:00', end: '17:00' }] }));
+    const json = task.toJSON();
+    s.tasks = [Task.fromJSON({ ...json, endTime: json.startTime + 10 * 60000, outing: { ...json.outing, stayMin: 10 } })];
+    moveOuting(s, task.id, at(0, 11), { now: at(0) });
+    expect([+s.tasks[0].startTime, +s.tasks[0].endTime]).toEqual([+at(0, 11), +at(0, 11, 10)]);
+  });
+
   it('keeps minutes in the hour that repeats when clocks go back', () => {
     // 05:30 and 06:30 UTC are both 01:30 in New York on 7 Nov 2027.
     const second = new Date(Date.UTC(2027, 10, 7, 6, 30));

@@ -407,8 +407,14 @@ export function eventNote(task, kind, opts = {}) {
   return lines.join('\n');
 }
 
-/** A travel block, or a booking with a session or travel. */
-const isPlacedPair = ({ travelTo, outing }) => !!(travelTo || (outing && (outing.start !== null || outing.travelMin > 0)));
+/**
+ * Does its event carry the times the app wrote? Travel and EVERY booking, not only
+ * one with travel: Google keeps a private property that an update leaves out, so a
+ * booking that lost its travel would keep the old times for good, and two devices
+ * would answer each other forever. Not a repeating one, whose event starts at its
+ * first session and not at its own start.
+ */
+const carriesTimes = ({ travelTo, outing, recurrence }) => !!(travelTo || outing) && !recurrence;
 
 /**
  * Task → a Google event body.
@@ -464,7 +470,7 @@ export function encodeTask(task, {
   if (place) body.location = place;
   // The times WE wrote, so the next pull can tell a hand edit in Google from one
   // made in this app on another device (EVENTS-2026-12 §2, Sync).
-  if (isPlacedPair(json)) priv[`${NS}.t`] = `${json.startTime}-${json.endTime}`;
+  if (carriesTimes(json)) priv[`${NS}.t`] = `${json.startTime}-${json.endTime}`;
   if (json.endTime) body.end = { dateTime: new Date(json.endTime).toISOString(), timeZone };
 
   // ⚠️ DERIVED BY DEFAULT, not opt-in — and that change IS the bug fix.
@@ -558,7 +564,7 @@ export function decodeEvent(ev) {
   return {
     ok: true,
     task,
-    editedInGoogle: wroteAt !== undefined && minutes(wroteAt) !== minutes(`${task.startTime}-${task.endTime}`),
+    editedInGoogle: carriesTimes(task) && wroteAt !== undefined && minutes(wroteAt) !== minutes(`${task.startTime}-${task.endTime}`),
     kind: priv[`${NS}.kind`] || KIND.TASK,
     googleEventId: ev.id ?? null,
   };

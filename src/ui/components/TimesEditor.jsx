@@ -46,12 +46,12 @@ export default function TimesEditor({ activity, patch }) {
   const toggleWeek = (r, w) => set(r.key, { weeks: r.weeks.includes(w) ? r.weeks.filter((x) => x !== w) : [...r.weeks, w] });
 
   const rangeProblem = ({ from, until, partial }) => {
-    if (partial) return 'Saved once the date is typed in full.';
+    if (partial?.from || partial?.until) return 'Saved once the date is typed in full.';
     if ((from && from < FIRST_YEAR) || (until && until < FIRST_YEAR)) return 'Saved once the year is typed in full.';
     return from && until && from > until ? 'Saved once the first date is before the last.' : null;
   };
   const changeRange = (field) => (e) => {
-    const next = { ...range, [field]: e.target.value, partial: !!e.target.validity?.badInput };
+    const next = { ...range, [field]: e.target.value, partial: { ...range.partial, [field]: !!e.target.validity?.badInput } };
     setRange(next);
     if (!rangeProblem(next)) patch({ timesFrom: next.from || null, timesUntil: next.until || null });
   };

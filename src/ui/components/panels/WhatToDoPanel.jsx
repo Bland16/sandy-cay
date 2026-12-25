@@ -197,14 +197,14 @@ export default function WhatToDoPanel({ sched, now, mutate, onOpenTask, onClose,
   });
   // What is on today at a set time. It needs no opening: going is a plan, and
   // flexible work moves for it.
-  const timedEntry = ({ activity, start, end, leaveAt, clash }) => {
+  const timedEntry = ({ activity, start, end, leaveAt, arriveAt, clash }) => {
     const blocked = clash && !clash.movable;
     const why = clash ? [`${blocked ? 'in the way:' : 'would move'} ${clash.titles.join(', ')}`] : [];
     return {
       type: 'timed', key: `s:${activity.id}`, title: activity.label,
       reasons: [sessionText({ start, end }), ...(activity.place ? [activity.place] : []), ...why],
       fromLibrary: true, onOpen: null,
-      timed: true, addLabel: `${activity.travelMin ? 'leave ' : ''}${formatHHMM(leaveAt)}`, onDo: blocked ? null : () => addTimed(activity),
+      timed: true, addLabel: `${leaveAt < arriveAt ? 'leave ' : ''}${formatHHMM(leaveAt)}`, onDo: blocked ? null : () => addTimed(activity),
     };
   };
   const timedPicks = todosOnly ? [] : timedActivities(sched, now, { tags: filterTags });

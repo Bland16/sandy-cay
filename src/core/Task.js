@@ -353,7 +353,7 @@ function reviveOuting(o) {
     start: hasSession ? o.start : null,
     end: hasSession ? o.end : null,
     endAt: hasSession ? msOrNull(o.endAt) : null,
-    stayMin: o.stayMin >= 15 ? msOrNull(o.stayMin) : null,
+    stayMin: o.stayMin > 0 ? msOrNull(o.stayMin) : null,
     place: o.place ?? null,
     pushed: o.pushed === true,
   };
