@@ -7,7 +7,7 @@ import { addDays, weekStart as weekStartOf, dateKey, atTime, protectedSpans, spa
 import { weekSign, DAY_NAMES, MONTHS, pct } from '../format.js';
 import Icon from '../Icon.jsx';
 
-export default function TopBar({ sched, weekStart, selection, onSelect, onPrev, onNext, onToday, onJump, onReoptimize, onWrapUp, onWrapReport, onBlock, onProtect, onUnprotect }) {
+export default function TopBar({ sched, weekStart, selection, onSelect, onPrev, onNext, onToday, onJump, onReoptimize, onWrapUp, onWrapReport, onBlock, onProtect, onUnprotect, signRef, menuRef }) {
   const [menu, setMenu] = useState(null); // 'week' | 'jump' | 'block' | 'protect' | null
   const [hoverWeek, setHoverWeek] = useState(null); // -1 | 1 | null
   const sign = weekSign(weekStart);
@@ -16,11 +16,12 @@ export default function TopBar({ sched, weekStart, selection, onSelect, onPrev, 
   const hovered = hoverWeek ? sched.getWeekLoad(addDays(weekStart, hoverWeek * 7)) : null;
 
   const close = () => setMenu(null);
-  const weekMenuRef = useRef(null);
+  const ownMenuRef = useRef(null);
+  const weekMenuRef = menuRef || ownMenuRef;
 
   return (
     <div className="topbar">
-      <div className="weeksign">{sign.range}<small>{sign.sub}</small></div>
+      <div className="weeksign" ref={signRef} tabIndex={-1}>{sign.range}<small>{sign.sub}</small></div>
 
       <div className="nav">
         <button className="iconbtn round" aria-label="Previous week" onClick={onPrev}><Icon name="chev-l" /></button>

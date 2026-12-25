@@ -10,11 +10,15 @@ import {
   addMinutes,
   minutesBetween,
   daysBetween,
+  dateKey,
+  dateFromKey,
   dateToJSON,
   dateFromJSON,
 } from './time.js';
 
 const DEFAULT_DURATION = 60;
+
+const isDateKey = (v) => typeof v === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(v) && dateKey(dateFromKey(v)) === v;
 
 function emptyHistory() {
   return { moveCount: 0, displacedCount: 0, rippleCount: 0, carriedCount: 0 };
@@ -110,6 +114,9 @@ export class Task {
     this.outing = reviveOuting(data.outing);
     this.travelTo = data.travelTo && data.travelTo.id
       ? { id: String(data.travelTo.id), place: data.travelTo.place ?? null } : null;
+    // The day it was on when "Leave" was answered to carrying it forward. Counts
+    // only while it is still on that day (design/CARRY-FORWARD-2026-12.md §3).
+    this.leftOn = isDateKey(data.leftOn) ? data.leftOn : null;
     this.routineId = data.routineId ?? null;
     this.stepIndex = Number.isInteger(data.stepIndex) ? data.stepIndex : null;
 
@@ -258,6 +265,7 @@ export class Task {
     json.schedulingWarning = false;
     json.schedulingInfo = null;
     json.missedDeadline = false;
+    delete json.leftOn;
     // The travel block is not copied and the session was the original's.
     if (json.outing) json.outing = { ...json.outing, travelMin: 0, start: null, end: null, endAt: null, stayMin: null, pushed: false };
     return new Task(json);
@@ -315,6 +323,7 @@ export class Task {
       // Omitted for the same reason.
       ...(this.outing ? { outing: outingToJSON(this.outing) } : {}),
       ...(this.travelTo ? { travelTo: { ...this.travelTo } } : {}),
+      ...(this.leftOn ? { leftOn: this.leftOn } : {}),
     };
   }
 

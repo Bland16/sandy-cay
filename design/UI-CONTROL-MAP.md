@@ -73,7 +73,8 @@ Left → right. Sprites per FRONTEND-SPEC §3; every button has an SVG/text fall
 | `rippleShift(pivot, Δ)` | "Ripple day →" in the chooser (breaks compress → shift → evacuate) |
 | `evacuateDay(date, {blockDay})` | Day ⋯ → **Clear this day** → Clear Day panel (scope + per-pinned Reschedule + block toggle) |
 | `blockRange(from,to,label)` | Week ⋯ → **Block days…** (range + label) |
-| `carryOver(from,to)` | Week ⋯ → **Wrap up week**; past-week **banner** (Carry forward / Let them go) |
+| `carryCandidates` → `applyCarry(from,to,choices)` | Week ⋯ → **Wrap up week**; past-week **banner** (Carry forward / Let them go). Both open the **Carry forward** panel: Move / Leave / Did it per task |
+| `config.carry.leaveFixed` | the panel's "Do this for all fixed appointments"; Cabana → Tuning switch |
 
 ### Recurrence (SPEC §4)
 | Behavior | Trigger |
@@ -148,7 +149,7 @@ Each row: the concrete gesture → engine → outcome. This is the coverage proo
 | **3B** meeting ran long | drag the meeting's **sand border** longer → inline chooser **Ripple day →** | `rippleShift` (breaks absorb first) |
 | **3C** event cancelled | delete the task → **removal toast**: Leave / Backfill / Protect | scoped `findFreeSlots` or rest blocker |
 | **3D** finished early | card **check → Done** before end | truncates (crosshatch) + removal toast for remainder; rating prompt |
-| **3E** end-of-week triage | Week ⋯ → Wrap up week (or past-week banner) | `carryOver` classifies carried / missed / recurring |
+| **3E** end-of-week triage | Week ⋯ → Wrap up week (or past-week banner) → Carry forward panel | `applyCarry`: moved / left / done / missed |
 
 ### Situation 4 — Recurrence vs real life
 | Case | How | Engine → result |
@@ -233,7 +234,7 @@ below maps to a component so nothing is dropped.
 | 3B meeting ran long | resize → Ripple⟺Displace chooser (`rippleShift`) | 2 |
 | 3C cancelled → gap | removal toast: leave/backfill/protect | 2 |
 | 3D finished early | card check → Done (`completion`) + remainder toast | 1·2 |
-| 3E end-of-week triage | Week ⋯ Wrap up + past-week banner (`carryOver`) | 1 |
+| 3E end-of-week triage | Week ⋯ Wrap up + past-week banner → Carry forward panel (`applyCarry`) | 2 |
 | 4A–4E recurrence | **recurrence editor in Add task + edit** (periods/interval/temporary) | 1 |
 | 4A/4C occurrence menus | skip via menu (M1) · drop-onto-occurrence menu (M2) | 1·2 |
 | 5A plan ahead | week nav + date-jump | 1 |

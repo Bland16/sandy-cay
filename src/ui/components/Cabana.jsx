@@ -7,6 +7,7 @@ import {
   exportState, summarizeImport, planBlockerConversion, convertBlockersToDayNotes,
   planLibraryMerge, applyLibraryMerge, applyLibrary, RESTORABLE_KEYS,
   humanLabel, isNarratable, copyCommitment,
+  leavesFixed,
 } from '../../core/index.js';
 import { fmtDur, reoptimizedMessage } from '../format.js';
 import Icon from '../Icon.jsx';
@@ -239,6 +240,17 @@ export default function Cabana({
             <input type="range" min="0.5" max="3" step="0.1" value={sched.config.urgencyFactor} onChange={(e) => setUrgency(Number(e.target.value))} />
           </div>
           <button className="btn2" style={{ marginTop: 8 }} onClick={reoptimize}><Icon name="refresh" /> Re-optimize week</button>
+          <label className="toggle carryask">
+            <button
+              type="button"
+              className={`tw${leavesFixed(sched) ? '' : ' on'}`}
+              role="switch"
+              aria-checked={!leavesFixed(sched)}
+              aria-label="Ask about past fixed appointments when carrying forward"
+              onClick={() => mutate((s) => { if (leavesFixed(s)) delete s.config.carry; else s.config.carry = { leaveFixed: true }; })}
+            ><span className="knob" /></button>
+            Ask about past fixed appointments when carrying forward
+          </label>
         </div>
 
         {/* Todos — FIRST after Tuning, ahead of everything authored once a

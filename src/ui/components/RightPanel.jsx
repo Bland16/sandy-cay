@@ -1,15 +1,32 @@
 // RightPanel — the single slim contextual panel. One mode at a time; opening a
 // new mode replaces the current (App owns `selection`). Closed by default.
+import { useEffect, useRef } from 'react';
 import TaskPanel from './panels/TaskPanel.jsx';
 import AddTaskPanel from './panels/AddTaskPanel.jsx';
 import AddProjectPanel from './panels/AddProjectPanel.jsx';
 import FindPanel from './panels/FindPanel.jsx';
 import WhatToDoPanel from './panels/WhatToDoPanel.jsx';
+import CarryPanel from './panels/CarryPanel.jsx';
 import { DayNotesPanel, dayNotesIndex } from './DayNotes.jsx';
 import { addDays, dateKey, instantiateRoutine, suggestRoutineStart } from '../../core/index.js';
 import { DAY_FULL } from '../format.js';
 
-export default function RightPanel({ selection, resolvedTask, sched, mutate, weekStart, now, onClose, onOpenTask, showToast, onGapFreed, onJump, onClearDay }) {
+export default function RightPanel({ selection, resolvedTask, sched, mutate, weekStart, now, onClose, onOpenTask, showToast, onGapFreed, onJump, onClearDay, carry, onCarry }) {
+  // Carry forward answers a press elsewhere on the page, so it takes the focus.
+  const carrying = selection === 'carry' && !!carry;
+  const panelRef = useRef(null);
+  useEffect(() => {
+    if (!carrying) return;
+    panelRef.current.focus({ preventScroll: true }); // beside the week it is in view already
+    panelRef.current.querySelector('.carrygo').scrollIntoView?.({ block: 'nearest' }); // under the day it may not be
+  }, [carrying, carry]);
+  if (carrying) {
+    return (
+      <aside ref={panelRef} className="panel carrypanel" tabIndex={-1} aria-label="Carry forward">
+        <CarryPanel carry={carry} onClose={onClose} onConfirm={onCarry} />
+      </aside>
+    );
+  }
   let body = null;
   const notesDay = dayNotesIndex(selection);
   if (notesDay !== null) {

@@ -109,6 +109,21 @@ export function sessionText({ start, end }) {
   return `${dayName(new Date(start))} ${formatHHMM(new Date(start))}–${formatHHMM(new Date(end))}`;
 }
 
+/** "move 4, leave 2, mark 1 done", leaving out zeros. */
+export const carryCounts = (words, counts) => words
+  .map(([word, after = ''], i) => (counts[i] ? `${word} ${counts[i]}${after}` : ''))
+  .filter(Boolean).join(', ').replace(/^./, (c) => c.toUpperCase());
+
+/** What carrying forward did. `week` is named only when it is not the one asked for. */
+export function carriedText({ carried, left, done, missedDeadline, gone }, week = null) {
+  const missed = missedDeadline.length;
+  return [
+    carryCounts([['moved', week ? ` to ${week}` : ''], ['left'], ['marked', ' done']], [carried.length, left.length, done.length]),
+    missed ? `${missed} missed ${missed === 1 ? 'its' : 'their'} deadline` : '',
+    gone ? `${gone} had changed` : '',
+  ].filter(Boolean).join(' · ') || 'Nothing to carry forward';
+}
+
 /** What moving a booking or its travel did, for the toast; '' when it speaks for itself. */
 export function outingMovedText(booking, { displaced, warned, missed }) {
   const names = (tasks) => tasks.map((t) => t.title).join(', ');

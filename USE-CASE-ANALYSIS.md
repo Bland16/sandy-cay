@@ -664,11 +664,12 @@ The engine was specced week-relative from the start (`getTasksForWeek(weekStart)
 
 **OD-9 debt paid — carryOver trigger:** two surfaces, same method:
 1. **"Wrap up week"** in the week `⋯` menu — explicit, always available.
-2. A **banner** when viewing a *past* week that still has incomplete tasks: "4 unfinished tasks this week — carry them forward?" One-click runs `carryOver()` into the current real week and shows the classified result (carried / missed-deadline / recurring-skipped).
+2. A **banner** when viewing a *past* week that still has incomplete tasks: "4 unfinished tasks this week — carry them forward?" One click opens the list of them (amended 2026-12, see OD-13), and confirming it runs `applyCarry()` into the current real week and says what happened.
 
 > **OD-13 — RESOLVED, with a design principle attached:** Banner + menu approved, but shaped by the user's rule, now recorded as **P-1: the app never guilts.** Some things get skipped and never returned to, and that's okay — the system's job is memory, not pressure. Concretely:
 > - The past-week banner appears **once**, is fully dismissible, and never re-nags for that week.
 > - It offers two equal-weight actions: **"Carry forward"** (runs carryOver) and **"Let them go"** (marks them `completion: 'skipped'` — a clean, recorded, guilt-free end state, which also feeds the ML model honest data about what didn't fit).
+> - **Amended 2026-12 (user's request):** "Carry forward", from the banner and from "Wrap up week", opens a list first: each flexible task and past appointment gets Move, Leave or Did it, and nothing moves until it is confirmed. Appointments start on Leave, and "Leave" is remembered. The banner shows until everything is settled. `design/CARRY-FORWARD-2026-12.md`.
 > - No red badges, no streak-breaking language, no unfinished-count nagging anywhere in the app. Warnings exist for *scheduling physics* (coral = "this won't fit"), never for *moral bookkeeping*.
 
 ## 5B — Spread 10 hours of project work across the next two weeks in chunks

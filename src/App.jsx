@@ -6,7 +6,7 @@
 import { useState, useEffect, useCallback, useRef, useMemo } from 'react';
 import './ui/styles.css';
 import {
-  weekStart as weekStartOf, addDays, letThemGo, dateKey, addException, formatHHMM,
+  weekStart as weekStartOf, addDays, letThemGo, applyCarry, carryCandidates, carryTarget, dateKey, addException, formatHHMM,
   minutesBetween, sameDay, checkRollover, commitRollover,
   protectTime, clearProtected,
 } from './core/index.js';
@@ -21,7 +21,7 @@ import CalendarPicker from './ui/components/CalendarPicker.jsx';
 import { useCardInteraction } from './ui/useCardInteraction.js';
 import { MIN_DURATION_MIN } from './ui/interaction.js';
 import { backfillCandidates, backfillGap, protectGap, protectSomeRecovery, worthOffering } from './ui/gapActions.js';
-import { fmtDur, DAY_NAMES, reoptimizedMessage } from './ui/format.js';
+import { carriedText, fmtDur, DAY_NAMES, reoptimizedMessage, weekSign } from './ui/format.js';
 import TopBar from './ui/components/TopBar.jsx';
 import WeekGrid from './ui/components/WeekGrid.jsx';
 import DayView from './ui/components/DayView.jsx';
@@ -243,6 +243,28 @@ export default function App() {
 
   const closePanel = useCallback(() => setSelection(null), []);
 
+  // Carry forward (design/CARRY-FORWARD-2026-12.md). `carry` is the list as it was
+  // when it opened; `selection === 'carry'` says whether it is showing. Closing it
+  // on purpose sends the focus back to what opened it.
+  const [carry, setCarry] = useState(null); // { from, to, by: 'wrap'|'banner', rows }
+  const signRef = useRef(null);
+  const weekMenuRef = useRef(null);
+  const carryButtonRef = useRef(null);
+  const focusAfterCarry = useRef(null);
+  const closeCarry = useCallback(() => {
+    focusAfterCarry.current = carry && carry.by;
+    setSelection(null);
+  }, [carry]);
+  useEffect(() => {
+    const by = focusAfterCarry.current;
+    if (!by) return;
+    focusAfterCarry.current = null;
+    const target = by === 'wrap' ? weekMenuRef.current : carryButtonRef.current;
+    (target || signRef.current)?.focus();
+  }, [selection]);
+  const weekShown = weekStart.getTime();
+  useEffect(() => { setSelection((s) => (s === 'carry' ? null : s)); }, [weekShown]);
+
   // A day's notes are a panel mode like any other, so opening one REPLACES
   // whatever the panel held (RightPanel: "one mode at a time"). Clicking the
   // same bar again closes it — the bar is a toggle, not a one-way door, which
@@ -442,12 +464,13 @@ export default function App() {
       if (clearDay) setClearDay(null);
       else if (dayMenu) setDayMenu(null);
       else if (gapOffer) dismissGap();
+      else if (selection === 'carry') closeCarry();
       else if (selection) setSelection(null);
       else if (view !== 'week') setView('week');
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, [selection, view, interaction.busy, clearDay, dayMenu, gapOffer, dismissGap]);
+  }, [selection, view, interaction.busy, clearDay, dayMenu, gapOffer, dismissGap, closeCarry]);
 
   const onSelect = useCallback((mode) => {
     if (mode === 'cabana') { setView('cabana'); setSelection(null); return; }
@@ -472,7 +495,29 @@ export default function App() {
         : null,
     );
   };
-  const wrapUp = () => { const r = mutate((s) => s.carryOver(weekStart, addDays(weekStart, 7))); showToast(`Wrapped · ${r.carried.length} carried, ${r.missedDeadline.length} missed`); };
+  const runCarry = ({ from, to }, choices, at, leaveAllFixed) => {
+    const r = mutate((s) => applyCarry(s, from, to, choices, { now: at, leaveAllFixed }));
+    const landed = carryTarget(to, at);
+    showToast(carriedText(r, landed.getTime() === to.getTime() ? null : weekSign(landed).range));
+  };
+  const openCarry = (by) => {
+    if (selection === 'carry') { setCarry({ ...carry, by }); return; }
+    const at = new Date(); // the page can have been open for days
+    const { flexible, fixed } = carryCandidates(sched, weekStart, at);
+    const plan = {
+      from: weekStart,
+      to: carryTarget(by === 'wrap' ? addDays(weekStart, 7) : at, at),
+      by,
+      rows: [...flexible, ...fixed].map(({ id, title, type, startTime, endTime }) => ({ id, title, type, startTime, endTime })),
+    };
+    if (!plan.rows.length) { runCarry(plan, {}, at); return; }
+    setCarry(plan);
+    setSelection('carry');
+  };
+  const confirmCarry = (choices, leaveAllFixed) => {
+    runCarry(carry, choices, new Date(), leaveAllFixed);
+    closeCarry();
+  };
   const openReport = useCallback((ws) => {
     setReportWeek(ws);
     setView('report');
@@ -483,7 +528,6 @@ export default function App() {
   const wrapReport = () => openReport(weekStart);
   const blockDays = (from, to, label) => { const r = mutate((s) => s.blockRange(from, to, label)); showToast(`Blocked ${r.length || ''} day(s)`.trim()); };
 
-  const carryForward = () => { const r = mutate((s) => s.carryOver(weekStart, weekStartOf(now))); showToast(`Carried ${r.carried.length} forward`); };
   const letGo = () => { const r = mutate((s) => letThemGo(s, weekStart)); showToast(`Released ${r.length} — guilt-free`); };
 
   const gotoWeek = (deltaWeeks) => {
@@ -505,7 +549,7 @@ export default function App() {
   const notesDay = dayNotesIndex(panelSelection);
 
   const isPastWeek = weekStart.getTime() < weekStartOf(now).getTime();
-  const hasCarryable = isPastWeek && weekTasks.some((t) => t.completion === null && !t.recurrence && !t.chunking && t.endTime.getTime() < now.getTime());
+  const hasCarryable = isPastWeek && Object.values(carryCandidates(sched, weekStart, now)).some((list) => list.length);
 
   // What Backfill would actually do, named before it's clicked (P-1: an action
   // that can't be previewed is an action you can't consent to).
@@ -612,7 +656,9 @@ export default function App() {
             onToday={() => { setWeekStart(weekStartOf(now)); setView('week'); }}
             onJump={(d) => { setWeekStart(weekStartOf(d)); setView('week'); }}
             onReoptimize={reoptimize}
-            onWrapUp={wrapUp}
+            onWrapUp={() => openCarry('wrap')}
+            signRef={signRef}
+            menuRef={weekMenuRef}
             onWrapReport={wrapReport}
             onBlock={blockDays}
             onProtect={(span) => { mutate((s) => protectTime(s, span.start, span.end)); showToast('Protected · Re-optimize will leave it alone'); }}
@@ -635,7 +681,7 @@ export default function App() {
         {isPastWeek && hasCarryable && view !== 'cabana' && view !== 'report' && (
           <div className="banner">
             <span className="grow">This week has passed. Carry unfinished tasks forward, or let them go?</span>
-            <button className="cta" onClick={carryForward}>Carry forward</button>
+            <button ref={carryButtonRef} className="cta" onClick={() => openCarry('banner')}>Carry forward</button>
             <button onClick={letGo}>Let them go</button>
           </div>
         )}
@@ -787,7 +833,9 @@ export default function App() {
                 mutate={mutate}
                 weekStart={weekStart}
                 now={now}
-                onClose={closePanel}
+                onClose={selection === 'carry' ? closeCarry : closePanel}
+                carry={carry}
+                onCarry={confirmCarry}
                 onOpenTask={openTask}
                 showToast={showToast}
                 onGapFreed={onGapFreed}

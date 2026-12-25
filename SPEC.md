@@ -43,6 +43,10 @@ class Task {
   occurrenceData// { 'YYYY-MM-DD': { completion, satisfaction, history } } — per-occurrence lived data
   chunking      // null | { totalMinutes, minChunk, maxChunk, range:{from,until} }
   parentId      // string | null — set on materialized project chunks
+  // Written only when set (a new key on every task would re-push the whole term):
+  outing        // a booked event: { place, travelMin, start, end, … } — design/EVENTS-2026-12.md
+  travelTo      // { id, place } on the travel block that leads to an event
+  leftOn        // 'YYYY-MM-DD' it was on when "Leave" was answered (§3.6)
 }
 ```
 
@@ -163,8 +167,10 @@ Panel, not confirm. Scope: flexibles-only vs full clear. **Full clear requires r
 
 ### 3.5 `blockRange(from, to, label)` — one full-day protected blocker per day (individually deletable); existing flexibles evacuate forward.
 
-### 3.6 `carryOver(from, to)` (OD-9/13)
-Incomplete ∧ past → recurring: regenerate naturally; deadline-passed: flag `missedDeadline`, don't move; rest: re-place as `placedBy:'auto'`; increments `history.carriedCount`. Triggers: week `⋯` menu "Wrap up week"; past-week banner (once, dismissible) with equal-weight **Carry forward / Let them go** (marks `skipped`).
+### 3.6 `applyCarry(from, to, choices)` and `carryOver(from, to)` (OD-9/13)
+*Amended 2026-12: it asks first. `design/CARRY-FORWARD-2026-12.md` has the detail.*
+
+Incomplete ∧ past → recurring: regenerate naturally; events with a session or travel, and routine steps: stay put; answered "Leave" (`leftOn` is still its day), or fixed while `config.carry.leaveFixed`: stay put; deadline-passed: flag `missedDeadline`, don't move; rest: `carryCandidates` lists them, and each gets **Move**, **Leave** or **Did it**. Move re-places as `placedBy:'auto'`, never before now, and increments `history.carriedCount`. `carryOver` called without `ids` moves flexible tasks only. Triggers: week `⋯` menu "Wrap up week"; past-week banner with equal-weight **Carry forward / Let them go** (marks `skipped`), shown while anything is unsettled.
 
 ### 3.7 Projects & work conservation (OD-14)
 `addProject()` materializes children (`parentId`), sized in [minChunk, maxChunk], placed by §2; `range.until` enters slack math. **Conservation:** shrink chunk → Δ flows to siblings (≤maxChunk) or spawns chunk (≥minChunk) or merges residue; none fits → parent `schedulingWarning`. Grow chunk → future auto-placed siblings shrink/dissolve. Delete chunk → ask: remove work vs redistribute. Completed & user-placed chunks never auto-flexed. Re-optimize may re-slice auto-placed chunks. **Finish project here** → remaining chunks vanish, undo toast, actual-vs-planned recorded.

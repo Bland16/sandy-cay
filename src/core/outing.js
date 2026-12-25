@@ -34,7 +34,6 @@ export const isTimedBooking = (schedule, task) => !!(
 /** Is this one of the blocks this file places? */
 export const isOutingBlock = (schedule, task) => !!(task && (task.travelTo || isTimedBooking(schedule, task)));
 
-const sessionOf = ({ start, end }) => (start === null ? null : { start: new Date(start), end: new Date(end) });
 const isEvent = (o) => o.start !== null && o.stayMin === null;
 const inSession = (o, start) => o.start !== null
   && start.getTime() >= o.start && addMinutes(start, SHORTEST_STAY_MIN).getTime() <= o.end;

@@ -794,6 +794,27 @@ body.sc-dragging { user-select: none; }
 .pill.tag { border-color: var(--hair); font-weight: 600; background: var(--paper); color: var(--ink-soft); border-radius: 8px; }
 .pill.tag.on { background: var(--ink); color: var(--paper); border-color: var(--ink); }
 .pill.sm { padding: 3px 8px; font-size: 10px; }
+/* Carry forward: the rows scroll, the button under them does not. */
+.carrypanel { display: flex; flex-direction: column; overflow: hidden; }
+/* Beside the week the panel is as tall as its contents, which would push the button
+   off the screen, so there the list itself is held to what the window has left. */
+@media (min-width: 768px) { .carrypanel .carryrows { flex: 0 1 auto; max-height: max(160px, calc(100vh - 340px)); } }
+.carrypanel:focus { outline: none; }
+.carryrows { flex: 1 1 auto; min-height: 0; overflow-y: auto; }
+.carryrows section + section { margin-top: 14px; }
+.carryrow { padding: 7px 0; border-bottom: 1px solid var(--hair); }
+.carryname { display: flex; align-items: baseline; gap: 8px; margin-bottom: 5px; font-size: 13px; font-weight: 700; }
+.carryname span { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.carryname small { flex: none; font-weight: 500; font-size: 11px; color: var(--ink-soft); }
+.carryrow .pill { position: relative; }
+.carryrow .pill input { position: absolute; inset: 0; margin: 0; opacity: 0; cursor: pointer; }
+.carryrow .pill:focus-within { outline: 2px solid var(--primary); outline-offset: 1px; }
+.carryrow [aria-disabled="true"] .pill { opacity: .5; }
+.carryrow [aria-disabled="true"] .pill, .carryrow [aria-disabled="true"] input { cursor: default; }
+.carryall { display: flex; align-items: center; gap: 7px; padding: 9px 0 4px; font-size: 12px; }
+.carrygo { flex: none; margin-top: 10px; }
+.carryask { margin-top: 12px; font-size: 12px; }
+.weeksign:focus { outline: none; }
 .toggle { display: inline-flex; align-items: center; gap: 8px; }
 .tw { width: 44px; height: 24px; border: 2px solid var(--ink); border-radius: 14px; background: var(--paper); position: relative; cursor: pointer; padding: 0; flex: none; }
 .tw .knob { position: absolute; top: 1.5px; left: 2px; width: 17px; height: 17px; border-radius: 50%; background: var(--ink); transition: left .14s; }
