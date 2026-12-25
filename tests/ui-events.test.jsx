@@ -206,7 +206,9 @@ describe('the editor', () => {
     change('first date (optional)', '2027-01-02'); // the other one is still half typed
     expect([s.activities[0].timesUntil, s.activities[0].timesFrom]).toEqual([savedUntil, savedFrom]);
     fireEvent.change(from, { target: { value: savedFrom || '' } });
-    delete until.validity;
+    delete until.validity; // the rest of it cleared too: '' before and after, so no change event
+    fireEvent.keyUp(until, { key: 'Backspace' });
+    expect([s.activities[0].timesUntil, screen.queryByRole('status')]).toEqual([null, null]);
     change('last date (optional)', savedUntil);
     change('first date (optional)', '0020-01-01');
     expect(screen.getByRole('status').textContent).toBe('Saved once the year is typed in full.');

@@ -39,6 +39,10 @@ appointments.
   leftover `outing.travelMin`. Nothing reads it without a travel block.
 - Several moves that fit nowhere, confirmed late on the target week's Sunday, can park past
   midnight into the next week. They are flagged.
+- **Open bug, older than this work:** making an existing task repeat at DIFFERENT times on
+  different days does not reach the other device, and editing it there then replaces the
+  repeat in Google. Seen with the in-memory calendar only. Look at the replace path in
+  `googleSync.js` and at `outsideEdits` in `syncPlan.js`, which ignores events it has never seen.
 - Below about an hour, a card is drawn taller than its time, so short travel sits beside its
   event rather than above it. Zooming in separates them. That is the grid's older rule.
 

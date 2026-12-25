@@ -33,8 +33,10 @@ const asRow = (saved) => {
 
 export default function TimesEditor({ activity, patch }) {
   const [rows, setRows] = useState(() => [...(activity.times || []), ...(activity.dates || [])].map(asRow));
-  const [range, setRange] = useState({ from: activity.timesFrom || '', until: activity.timesUntil || '' });
+  const [range, setRange] = useState({ from: activity.timesFrom || '', until: activity.timesUntil || '', partial: false });
   const addRef = useRef(null);
+  const fromRef = useRef(null);
+  const untilRef = useRef(null);
 
   const update = (next) => {
     const settled = next.map((r) => (rowProblem(r) ? r : { ...r, saved: toSaved(r) }));
@@ -46,26 +48,32 @@ export default function TimesEditor({ activity, patch }) {
   const toggleWeek = (r, w) => set(r.key, { weeks: r.weeks.includes(w) ? r.weeks.filter((x) => x !== w) : [...r.weeks, w] });
 
   const rangeProblem = ({ from, until, partial }) => {
-    if (partial?.from || partial?.until) return 'Saved once the date is typed in full.';
+    if (partial) return 'Saved once the date is typed in full.';
     if ((from && from < FIRST_YEAR) || (until && until < FIRST_YEAR)) return 'Saved once the year is typed in full.';
     return from && until && from > until ? 'Saved once the first date is before the last.' : null;
   };
-  const changeRange = (field) => (e) => {
-    const next = { ...range, [field]: e.target.value, partial: { ...range.partial, [field]: !!e.target.validity?.badInput } };
+  // A half-typed date and an empty one both read as '', and React reports no change
+  // between them. So both fields are read afresh, and on more than onChange.
+  const readRange = () => {
+    const fields = [fromRef.current, untilRef.current];
+    const [from, until] = fields.map((f) => f.value);
+    const next = { from, until, partial: fields.some((f) => f.validity.badInput) };
+    if (['from', 'until', 'partial'].every((k) => next[k] === range[k])) return;
     setRange(next);
-    if (!rangeProblem(next)) patch({ timesFrom: next.from || null, timesUntil: next.until || null });
+    if (!rangeProblem(next)) patch({ timesFrom: from || null, timesUntil: until || null });
   };
+  const readOn = { onChange: readRange, onKeyUp: readRange, onBlur: readRange };
 
   return (
     <div className="field stack">
       <span className="flabel">when</span>
       <div className="fctl">
         <label className="runit" htmlFor="times-from">first date (optional)</label>
-        <input id="times-from" className="control" type="date" value={range.from} onChange={changeRange('from')} />
+        <input id="times-from" className="control" type="date" ref={fromRef} value={range.from} {...readOn} />
       </div>
       <div className="fctl">
         <label className="runit" htmlFor="times-until">last date (optional)</label>
-        <input id="times-until" className="control" type="date" value={range.until} onChange={changeRange('until')} />
+        <input id="times-until" className="control" type="date" ref={untilRef} value={range.until} {...readOn} />
       </div>
       {rangeProblem(range) && <div className="field-help" role="status">{rangeProblem(range)}</div>}
 
