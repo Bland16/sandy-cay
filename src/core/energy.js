@@ -5,6 +5,7 @@
 // you rest matters, not just how much. Physics, never a scold (P-1).
 
 import { isoWeekKey, dateKey, addDays, dayStart } from './time.js';
+import { inInactiveSpan } from './tidy.js';
 
 export const LOAD_AXES = ['mental', 'physical', 'social', 'creative'];
 
@@ -98,6 +99,7 @@ export function energyCalibration(schedule, now = new Date()) {
   // recurring-heavy user could never calibrate, so the budget card sat in its
   // "still learning" shape forever (design/RATINGS-AND-LEARNING.md §3).
   for (const t of schedule.ratedSamples({ since })) {
+    if (inInactiveSpan(schedule.config, t.startTime)) continue;
     const s = t.satisfaction;
     if (t.completion === 'done' && s && typeof s.energy === 'number') weeks.add(isoWeekKey(t.startTime));
   }
@@ -440,6 +442,7 @@ export function learnedCapacity(schedule, now = new Date()) {
   // exists to fix, in the function it did not check.
   const ratedDays = new Map(); // dayKey → { date, energies[] }
   for (const t of schedule.ratedSamples()) {
+    if (inInactiveSpan(schedule.config, t.startTime)) continue;
     const s = t.satisfaction;
     if (t.completion !== 'done' || !s || typeof s.energy !== 'number') continue;
     const k = dateKey(t.startTime);

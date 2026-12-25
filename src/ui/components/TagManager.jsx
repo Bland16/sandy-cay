@@ -13,7 +13,7 @@ import EnergyControl from './EnergyControl.jsx';
 import ActivityEditor from './ActivityEditor.jsx';
 import { DrillRow, Field } from './Drill.jsx';
 import Icon from '../Icon.jsx';
-import { fmtDur } from '../format.js';
+import { fmtDur, timesText } from '../format.js';
 
 const ORPHANS = '__orphans__';
 const countActs = (n) => `${n} activit${n === 1 ? 'y' : 'ies'}`;
@@ -159,7 +159,7 @@ export default function TagManager({ sched, mutate }) {
     <DrillRow
       key={a.id}
       label={a.label}
-      meta={`${a.durationMin === a.durationMax ? `${a.durationMin} min` : `${a.durationMin}–${a.durationMax} min`}${a.priority ? ` · P${a.priority}` : ''}`}
+      meta={`${a.times ? timesText(a.times) : a.durationMin === a.durationMax ? `${a.durationMin} min` : `${a.durationMin}–${a.durationMax} min`}${a.priority ? ` · P${a.priority}` : ''}`}
       onOpen={() => setEditingActivityId(a.id)}
       ariaLabel={`Edit activity ${a.label}`}
     />

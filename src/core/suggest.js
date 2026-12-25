@@ -260,7 +260,9 @@ export function suggestActivities(schedule, now = new Date(), opts = {}) {
   const todayKey = dateKey(now);
   const todosOnly = !!opts.todosOnly;
   const todos = schedule.todos || [];
-  const pool = todosOnly ? todos : [...schedule.activities, ...todos];
+  // An activity with set times is offered at those times (timed.js), never as
+  // something to fill any opening with.
+  const pool = todosOnly ? todos : [...schedule.activities.filter((a) => !a.times), ...todos];
   const ranked = pool
     .filter((a) => a.durationMin <= openMin) // fits the opening
     .filter((a) => !filterTags || (a.tags || []).some((t) => filterTags.includes(t)))

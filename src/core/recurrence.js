@@ -28,6 +28,28 @@ export function periodActiveOn(period, date) {
   return true;
 }
 
+/**
+ * The ONE period a calendar series can show: the open one, else the latest.
+ *
+ * The fallback used to be `periods[0]`, written out in four places, so a repeat
+ * whose periods had all ended advertised its OLDEST pattern. One-day periods are
+ * what a tidy leaves behind to hold a finished session (tidy.js); they describe
+ * a day, not a pattern, so they are used only when nothing else is left.
+ *
+ * Takes either form: dates may be `Date`s or epoch milliseconds.
+ */
+export function periodToShow(recurrence) {
+  const periods = (recurrence && recurrence.periods) || [];
+  const open = periods.find((p) => !p.effectiveUntil);
+  if (open) return open;
+  const ms = (v) => (v == null ? -Infinity : new Date(v).getTime());
+  const isOneDay = (p) => p.effectiveFrom != null
+    && ms(p.effectiveUntil) === addDays(dayStart(new Date(p.effectiveFrom)), 1).getTime();
+  const patterns = periods.filter((p) => !isOneDay(p));
+  return (patterns.length ? patterns : periods)
+    .reduce((best, p) => (!best || ms(p.effectiveFrom) > ms(best.effectiveFrom) ? p : best), null);
+}
+
 /** A period's frequency. Absent means 'weekly', so every save written before
  *  P2 loads and expands exactly as it always did (sharp edge #15: new state is
  *  additive, schemaVersion stays 1). */

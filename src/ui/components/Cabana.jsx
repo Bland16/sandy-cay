@@ -6,9 +6,9 @@ import { useRef, useState } from 'react';
 import {
   exportState, summarizeImport, planBlockerConversion, convertBlockersToDayNotes,
   planLibraryMerge, applyLibraryMerge, applyLibrary, RESTORABLE_KEYS,
-  humanLabel, isNarratable,
+  humanLabel, isNarratable, copyCommitment,
 } from '../../core/index.js';
-import { fmtDur } from '../format.js';
+import { fmtDur, reoptimizedMessage } from '../format.js';
 import Icon from '../Icon.jsx';
 import CalendarCard from './CalendarCard.jsx';
 import { SESSION } from '../session.js';
@@ -19,6 +19,8 @@ import ZonesEditor from './ZonesEditor.jsx';
 import CommitmentsEditor from './CommitmentsEditor.jsx';
 import TodosEditor from './TodosEditor.jsx';
 import RoutinesEditor from './RoutinesEditor.jsx';
+import TidyReview from './TidyReview.jsx';
+import ShelfCard from './ShelfCard.jsx';
 
 const WEIGHT_KEYS = [['proximity', 'Proximity'], ['balance', 'Balance'], ['stability', 'Stability'], ['preference', 'Preference (learned)'], ['buffer', 'Finish early']];
 
@@ -54,18 +56,32 @@ export default function Cabana({
 
   const setWeight = (key, v) => { mutate((s) => { s.config.weights[key] = v; }); };
   const setUrgency = (v) => { mutate((s) => { s.config.urgencyFactor = v; }); };
-  const reoptimize = () => { const r = mutate((s) => s.autoSchedule({ weekStart })); showToast(`Re-optimized · ${r.placed.length} placed`); };
+  // Which commitment is open, held here so the Shelf can open one in the card
+  // beside it. `newCommitmentId` is the copy just made, whose name takes focus.
+  const [commitmentId, setCommitmentId] = useState(null);
+  const [newCommitmentId, setNewCommitmentId] = useState(null);
+  const addCommitmentLike = (id) => {
+    const c = mutate((s) => copyCommitment(s, id));
+    if (!c) return;
+    setNewCommitmentId(c.id);
+    setCommitmentId(c.id);
+    showToast(`Added another ${c.title}, from today`);
+  };
+  const reoptimize = () => { const r = mutate((s) => s.autoSchedule({ weekStart })); showToast(reoptimizedMessage(r)); };
 
+  /** @returns {boolean} did the export run? (Not "did the download finish":
+   *  a browser never says.) The tidy review will not go on without it. */
   const doExport = () => {
-    const { filename, data } = exportState(sched);
     try {
+      const { filename, data } = exportState(sched);
       const blob = new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' });
       const url = URL.createObjectURL(blob);
       const a = document.createElement('a');
       a.href = url; a.download = filename; a.click();
       URL.revokeObjectURL(url);
       showToast(`Exported ${filename}`);
-    } catch { showToast('Export unavailable here'); }
+      return true;
+    } catch { showToast('Export unavailable here'); return false; }
   };
   const doImport = (e) => {
     const file = e.target.files && e.target.files[0];
@@ -199,6 +215,8 @@ export default function Cabana({
     return `${n} ratings, steering placement`;
   })();
 
+  const calendarCard = <CalendarCard sched={sched} weekStart={weekStart} mutate={mutate} showToast={showToast} />;
+
   return (
     <div className="cabana">
       <div className="cabtop">
@@ -228,25 +246,35 @@ export default function Cabana({
             distance, and this is the list touched daily (TODO-LIST §8.3 P-10). */}
         <TodosEditor sched={sched} mutate={mutate} />
 
-        {/* Standing commitments — how much a period owes, on the same drill-in
-            idiom (design/WEEKLY-PLANNING.md §4). Above zones because it is the
-            thing the user comes here to author this term. */}
-        <CommitmentsEditor sched={sched} mutate={mutate} weekStart={weekStart} showToast={showToast} />
+        {/* Energy — today's deterministic budget across the load axes. */}
+        <EnergyCard sched={sched} />
 
         {/* Routines — author a procedure with waits in it (design/ROUTINES.md
             R-C). The procedure is the unit: named as a whole, created and
             deleted as a whole, and a step only ever exists inside one. */}
         <RoutinesEditor sched={sched} mutate={mutate} weekStart={weekStart} showToast={showToast} />
 
-        {/* Zones — the shared drill-in editor (design/EDITOR-REDESIGN.md). */}
-        <ZonesEditor sched={sched} mutate={mutate} />
+        {/* Standing commitments — how much a period owes, on the same drill-in
+            idiom (design/WEEKLY-PLANNING.md §4). Above zones because it is the
+            thing the user comes here to author this term. */}
+        <CommitmentsEditor
+          sched={sched}
+          mutate={mutate}
+          weekStart={weekStart}
+          showToast={showToast}
+          openId={commitmentId}
+          onOpenChange={setCommitmentId}
+          focusId={newCommitmentId}
+          onAddAnother={addCommitmentLike}
+        />
+
+        {/* Shelf — what is current, and "another one like this" (REVIVAL-2026-12 §5).
+            Directly after commitments, so the two sit side by side. */}
+        <ShelfCard sched={sched} mutate={mutate} weekStart={weekStart} showToast={showToast} onAddCommitment={addCommitmentLike} />
 
         {/* Buckets — the single bucket-centric card: tags, energy, protection,
             AND the activities that live in each bucket (design/EDITOR-REDESIGN.md). */}
         <TagManager sched={sched} mutate={mutate} />
-
-        {/* Energy — today's deterministic budget across the load axes. */}
-        <EnergyCard sched={sched} />
 
         {/* How this browser is signed in, and the way back to the entry screen.
             The choice is NOT one-way (GS-3): without this, switching from guest
@@ -390,7 +418,13 @@ export default function Cabana({
           </div>
         )}
 
-        <CalendarCard sched={sched} weekStart={weekStart} mutate={mutate} showToast={showToast} />
+        {/* Without a landing card, Calendar fills its place so Zones keeps its row. */}
+        {!session && calendarCard}
+
+        {/* Zones — the shared drill-in editor (design/EDITOR-REDESIGN.md). */}
+        <ZonesEditor sched={sched} mutate={mutate} />
+
+        {session && calendarCard}
 
         {/* Footlocker */}
         <div className="cabcard">
@@ -436,6 +470,12 @@ export default function Cabana({
               </button>
             </>
           )}
+          <TidyReview
+            sched={sched}
+            mutate={mutate}
+            onExport={doExport}
+            showToast={showToast}
+          />
           <p className="insight" style={{ opacity: 0.75, marginTop: 10 }}>
             Starting fresh erases every task, zone and rating on this device. Export first
             if you want it back.

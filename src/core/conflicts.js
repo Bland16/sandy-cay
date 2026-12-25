@@ -6,26 +6,20 @@ import { placeTask, intervalsOf, recurrenceIntervals } from './placement.js';
 import { expandRecurrence } from './recurrence.js';
 
 /**
- * Resolve conflicts created by dropping/placing `droppedTask`.
- * R-1: the dropped task wins by the user's action; priority is NOT compared.
- * @returns { displaced: Task[], warned: Task[], rejected?: bool, snapBack?: bool,
- *            reason?: string, occurrenceMenu?: bool, occurrence?: Task,
- *            options?: string[] }
+ * What occupies [start, end), and which of it cannot be moved aside. Read-only.
+ * The one answer to "what is in the way", shared by a drop and by the Something
+ * To Do panel, so an offer can never promise what the drop then refuses.
+ * @returns {{ blockers: Task[], immovable: {task: Task, why: string}[] }} why is
+ *   'repeating' | 'finished' | 'pinned' | 'fixed' | 'protected'
  */
-export function resolveDropConflicts(schedule, droppedTask, opts = {}) {
+export function classifyBlockers(schedule, start, end, { excludeId = null } = {}) {
   const protectedTags = schedule.config.protectedTags;
-  const ws = weekStartOf(droppedTask.startTime);
-  // Never re-place an evicted task into the past. Its search starts at its own
-  // day, but if that day is today the floor is *now* — dropping onto a full
-  // afternoon at 11:13 must not shove the displaced task back to 09:00 this
-  // morning. Injected like autoSchedule/carryOver so tests stay deterministic.
-  const now = opts.now || new Date();
-
-  // Blocking tasks: real tasks + recurrence occurrences for the week, minus the
-  // dropped task itself.
+  const ws = weekStartOf(start);
+  const isInTheWay = (t) => t.startTime.getTime() < end.getTime() && start.getTime() < t.endTime.getTime();
+  // Blocking tasks: real tasks + recurrence occurrences for the week.
   const blockers = [];
   for (const t of schedule.tasks) {
-    if (t === droppedTask || t.id === droppedTask.id) continue;
+    if (t.id === excludeId) continue;
     if (t.chunking) continue;
     // ⚠️ HISTORY IS NOT A BLOCKER TO BE SHOVED ASIDE (§2.4's resolved rule).
     // A `skipped` task is resolved as not-done: it neither moves nor holds its
@@ -33,43 +27,56 @@ export function resolveDropConflicts(schedule, droppedTask, opts = {}) {
     // Without this it was evicted and re-placed into the FUTURE — a session you
     // had already declined, put back on your calendar.
     if (t.completion === 'skipped') continue;
-    if (t.recurrence) {
-      for (const occ of expandRecurrence(t, ws)) {
-        if (occ.overlaps(droppedTask)) blockers.push(occ);
-      }
-    } else if (t.overlaps(droppedTask)) {
-      blockers.push(t);
-    }
+    if (t.recurrence) blockers.push(...expandRecurrence(t, ws).filter((o) => o.completion !== 'skipped' && isInTheWay(o)));
+    else if (isInTheWay(t)) blockers.push(t);
   }
+  const whyFixed = (t) => {
+    if (t.isOccurrence) return 'repeating';
+    // ⚠️ FINISHED WORK ANCHORS, exactly as it does in `autoSchedule` — you were
+    // there, those hours are spent, so they are not free to be re-planned.
+    if (t.holdsItsSlot()) return 'finished';
+    if (!t.isAnchored(protectedTags)) return null;
+    if (t.pinned) return 'pinned';
+    return t.type === 'fixed' ? 'fixed' : 'protected';
+  };
+  const immovable = blockers.map((task) => ({ task, why: whyFixed(task) })).filter((b) => b.why);
+  return { blockers, immovable };
+}
 
+/**
+ * Resolve conflicts created by dropping/placing `droppedTask`.
+ * R-1: the dropped task wins by the user's action; priority is NOT compared.
+ * @returns { displaced: Task[], warned: Task[], rejected?: bool, snapBack?: bool,
+ *            reason?: string, occurrenceMenu?: bool, occurrence?: Task,
+ *            options?: string[] }
+ */
+export function resolveDropConflicts(schedule, droppedTask, opts = {}) {
+  // Never re-place an evicted task into the past. Its search starts at its own
+  // day, but if that day is today the floor is *now* — dropping onto a full
+  // afternoon at 11:13 must not shove the displaced task back to 09:00 this
+  // morning. Injected like autoSchedule/carryOver so tests stay deterministic.
+  const now = opts.now || new Date();
+
+  const { blockers, immovable } = classifyBlockers(
+    schedule, droppedTask.startTime, droppedTask.endTime, { excludeId: droppedTask.id },
+  );
   const displaced = [];
   const warned = [];
 
-  for (const target of blockers) {
+  if (immovable.length) {
+    const { task: target, why } = immovable[0];
     // Recurring occurrence target → occurrence menu, no silent default (§3.1/4C).
-    if (target.isOccurrence) {
+    if (why === 'repeating') {
       return { displaced, warned, occurrenceMenu: true, occurrence: target, options: ['move', 'skip', 'cancel'] };
     }
-    // ⚠️ FINISHED WORK ANCHORS, exactly as it does in `autoSchedule` — you were
-    // there, those hours are spent, so they are not free to be re-planned. It
-    // snaps back rather than silently overlapping, which is this file's answer
-    // for every other anchor and the only one that does not lie about the day.
-    if (target.holdsItsSlot()) {
-      return {
-        displaced, warned, rejected: true, snapBack: true,
-        reason: `Conflicts with finished work: ${target.title}`,
-      };
-    }
-    // Pinned / fixed / protected → reject the drop (snap-back).
-    if (target.isAnchored(protectedTags)) {
-      const kind = target.pinned ? 'pinned' : target.type === 'fixed' ? 'fixed' : 'protected';
-      return { displaced, warned, rejected: true, snapBack: true, reason: `Conflicts with ${kind}: ${target.title}` };
-    }
+    // Finished / pinned / fixed / protected → reject the drop (snap-back), rather
+    // than silently overlapping: the only answer that does not lie about the day.
+    const what = why === 'finished' ? 'finished work' : why;
+    return { displaced, warned, rejected: true, snapBack: true, reason: `Conflicts with ${what}: ${target.title}` };
   }
 
   // No rejection → evict every flexible/unpinned overlap and re-place it.
   for (const target of blockers) {
-    if (target.isAnchored(protectedTags)) continue;
     // Rebuilt EVERY pass, deliberately. intervalsOf snapshots the Date objects,
     // and placeTask assigns fresh ones when it re-places a task — so a snapshot
     // taken before this loop still describes the slot the previous evictee just

@@ -2,13 +2,13 @@
 // adjacent-week hover preview), and the action cluster (Add task / project /
 // Find / What-To-Do / Week ⋯ / Cabana). Week ⋯ holds Re-optimize, Wrap up,
 // Wrap report (stub), Block days…
-import { useState } from 'react';
-import { addDays, weekStart as weekStartOf, dateKey } from '../../core/index.js';
+import { useEffect, useRef, useState } from 'react';
+import { addDays, weekStart as weekStartOf, dateKey, atTime, protectedSpans, spanFromForm } from '../../core/index.js';
 import { weekSign, DAY_NAMES, MONTHS, pct } from '../format.js';
 import Icon from '../Icon.jsx';
 
-export default function TopBar({ sched, weekStart, selection, onSelect, onPrev, onNext, onToday, onJump, onReoptimize, onWrapUp, onWrapReport, onBlock }) {
-  const [menu, setMenu] = useState(null); // 'week' | 'jump' | 'block' | null
+export default function TopBar({ sched, weekStart, selection, onSelect, onPrev, onNext, onToday, onJump, onReoptimize, onWrapUp, onWrapReport, onBlock, onProtect, onUnprotect }) {
+  const [menu, setMenu] = useState(null); // 'week' | 'jump' | 'block' | 'protect' | null
   const [hoverWeek, setHoverWeek] = useState(null); // -1 | 1 | null
   const sign = weekSign(weekStart);
 
@@ -16,6 +16,7 @@ export default function TopBar({ sched, weekStart, selection, onSelect, onPrev, 
   const hovered = hoverWeek ? sched.getWeekLoad(addDays(weekStart, hoverWeek * 7)) : null;
 
   const close = () => setMenu(null);
+  const weekMenuRef = useRef(null);
 
   return (
     <div className="topbar">
@@ -49,16 +50,18 @@ export default function TopBar({ sched, weekStart, selection, onSelect, onPrev, 
         <span className="sep" />
         <button className={`iconbtn${selection === 'wtd' ? ' hot' : ''}`} title="What to do now" aria-label="What to do now" onClick={() => onSelect('wtd')}><Icon name="compass" /></button>
         <div style={{ position: 'relative' }}>
-          <button className="iconbtn" title="Week menu" aria-label="Week menu" onClick={() => setMenu(menu === 'week' ? null : 'week')}><Icon name="dots" /></button>
+          <button ref={weekMenuRef} className="iconbtn" title="Week menu" aria-label="Week menu" onClick={() => setMenu(menu === 'week' ? null : 'week')}><Icon name="dots" /></button>
           {menu === 'week' && (
             <div className="dropdown weekmenu">
               <button onClick={() => { onReoptimize(); close(); }}><Icon name="refresh" size={15} /> Re-optimize week</button>
+              <button onClick={() => setMenu('protect')}><Icon name="key" size={15} /> Protect time…</button>
               <button onClick={() => { onWrapUp(); close(); }}><Icon name="loop" size={15} /> Wrap up week</button>
               <button onClick={() => { onWrapReport(); close(); }}><Icon name="pennant" size={15} /> Wrap report (PDF)</button>
               <button onClick={() => setMenu('block')}><Icon name="flag" size={15} /> Block days…</button>
             </div>
           )}
           {menu === 'block' && <BlockForm weekStart={weekStart} onClose={close} onBlock={onBlock} />}
+          {menu === 'protect' && <ProtectForm sched={sched} weekStart={weekStart} onClose={() => { close(); weekMenuRef.current.focus(); }} onProtect={onProtect} onUnprotect={onUnprotect} />}
         </div>
         <button className="iconbtn" title="Cabana — settings" aria-label="Cabana settings" onClick={() => onSelect('cabana')}><Icon name="cabana" /></button>
       </div>
@@ -83,6 +86,59 @@ function BlockForm({ weekStart, onClose, onBlock }) {
         <button className="btn" onClick={onClose}>Cancel</button>
         <button className="btn cta" onClick={() => { onBlock(new Date(from), new Date(to), label); onClose(); }}>Block</button>
       </div>
+    </div>
+  );
+}
+
+const stamp = (d) => d.toLocaleString(undefined, { weekday: 'short', day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit' });
+
+/** Protect time from Re-optimize (REVIVAL-2026-12 §3). Stays open after each
+ *  change, because the list below is where the result shows. */
+function ProtectForm({ sched, weekStart, onClose, onProtect, onUnprotect }) {
+  const [fromDay, setFromDay] = useState(dateKey(weekStart));
+  const [toDay, setToDay] = useState(dateKey(weekStart));
+  const [fromTime, setFromTime] = useState('');
+  const [toTime, setToTime] = useState('');
+  const [problem, setProblem] = useState(null);
+  const formRef = useRef(null);
+  useEffect(() => { formRef.current.focus(); }, []); // the menu item that opened it is gone
+  const spans = protectedSpans(sched.config, atTime(weekStart, '05:00'), atTime(addDays(weekStart, 7), '05:00'));
+  const save = () => {
+    const span = spanFromForm({ fromDay, toDay, fromTime, toTime });
+    if (!span) { setProblem(fromDay && toDay ? 'The end has to be after the start.' : 'Choose both days.'); return; }
+    setProblem(null);
+    onProtect(span);
+  };
+  return (
+    <div ref={formRef} tabIndex={-1} className="dropdown weekmenu miniform protectform" role="group" aria-label="Protect time">
+      <div className="flabel">Protect time</div>
+      <label className="flabel" htmlFor="protect-from">From day</label>
+      <input id="protect-from" className="input" type="date" value={fromDay} onChange={(e) => setFromDay(e.target.value)} />
+      <label className="flabel" htmlFor="protect-from-time">Start time (optional)</label>
+      <input id="protect-from-time" className="input" type="time" value={fromTime} onChange={(e) => setFromTime(e.target.value)} />
+      <label className="flabel" htmlFor="protect-to">To day</label>
+      <input id="protect-to" className="input" type="date" value={toDay} onChange={(e) => setToDay(e.target.value)} />
+      <label className="flabel" htmlFor="protect-to-time">End time (optional)</label>
+      <input id="protect-to-time" className="input" type="time" value={toTime} onChange={(e) => setToTime(e.target.value)} />
+      {problem && <p className="formnote" role="alert">{problem}</p>}
+      <p className="formnote">Re-optimize leaves this time alone. You can still move things yourself.</p>
+      <div className="rowbtns" style={{ marginTop: 8 }}>
+        <button className="btn" onClick={onClose}>Close</button>
+        <button className="btn cta" onClick={save}>Protect</button>
+      </div>
+      {spans.length > 0 && (
+        <ul className="protectlist" aria-label="Protected this week">
+          {spans.map((s) => {
+            const name = `${stamp(s.start)} to ${stamp(s.end)}`;
+            return (
+              <li key={s.start.getTime()}>
+                <span>{name}</span>
+                <button className="btn" aria-label={`Clear ${name}`} onClick={() => { onUnprotect(s); formRef.current.focus(); }}>Clear</button>
+              </li>
+            );
+          })}
+        </ul>
+      )}
     </div>
   );
 }

@@ -5,9 +5,10 @@
 import { useState } from 'react';
 import {
   currentOpening, openingLabel, resolveDropConflicts, addMinutes, formatHHMM, waitingTodos, dateKey,
+  timedActivities, placeTimedActivity,
 } from '../../../core/index.js';
 import { tagsInUse } from '../TagEditor.jsx';
-import { fmtDur, todoDueText } from '../../format.js';
+import { fmtDur, todoDueText, DAY_NAMES } from '../../format.js';
 import PanelHeader from '../PanelHeader.jsx';
 import Icon from '../../Icon.jsx';
 
@@ -132,6 +133,18 @@ export default function WhatToDoPanel({ sched, now, mutate, onOpenTask, onClose,
     setHead(0);
   };
 
+  /** Add today's session of a timed activity (REVIVAL-2026-12 §4). */
+  const addTimed = (activity) => {
+    const r = mutate((s) => placeTimedActivity(s, activity.id, now));
+    if (r.gone) { showToast(`Too late for ${activity.label} today`); return; }
+    if (r.rejected) { showToast(r.reason); return; }
+    const names = (tasks) => tasks.map((t) => t.title).join(', ');
+    showToast(`${activity.label} → ${formatHHMM(r.task.startTime)}`
+      + `${r.displaced.length ? ` · moved ${names(r.displaced)}` : ''}`
+      + `${r.warned.length ? ` · no free slot found for ${names(r.warned)}` : ''}`);
+    setHead(0);
+  };
+
   /** "+ todo": a name is enough. 15–30m and no tags; the Cabana card has the rest. */
   const addTodo = (e) => {
     e.preventDefault();
@@ -162,24 +175,40 @@ export default function WhatToDoPanel({ sched, now, mutate, onOpenTask, onClose,
   // off, an evening with one overdue todo read "Todos · 1" directly above
   // "Nothing waiting. Enjoy the shore."
   const cannotNow = waitingTodos(sched, now, { opening, tags: filterTags });
+  const libraryEntry = (p) => ({
+    type: p.isTodo ? 'todo' : 'activity',
+    key: `${p.isTodo ? 'd' : 'a'}:${p.activity.id}`,
+    title: p.activity.label,
+    reasons: p.reasons,
+    fromLibrary: !p.isTodo,
+    isTodo: !!p.isTodo,
+    // A FACT about a date, in neutral ink — never `.dueno`'s coral (§8.5).
+    dueText: p.isTodo ? todoDueText(p.deadline, todayKey) : '',
+    deadline: null,
+    onOpen: null, onDo: () => doActivityNow(p.activity),
+  });
+  // What is on today at a set time. It needs no opening: going is a plan, and
+  // flexible work moves for it.
+  const timedEntry = ({ activity, start, end, bookFrom, clash }) => {
+    const blocked = clash && !clash.movable;
+    const why = clash ? [`${blocked ? 'in the way:' : 'would move'} ${clash.titles.join(', ')}`] : [];
+    return {
+      type: 'timed', key: `s:${activity.id}`, title: activity.label,
+      reasons: [`${DAY_NAMES[(start.getDay() + 6) % 7]} ${formatHHMM(start)}–${formatHHMM(end)}`, ...why],
+      fromLibrary: true, onOpen: null,
+      timed: true, bookFrom, onDo: blocked ? null : () => addTimed(activity),
+    };
+  };
+  const timedPicks = todosOnly ? [] : timedActivities(sched, now, { tags: filterTags });
   const entries = [
     ...taskPicks.map((p) => ({
       type: 'task', key: `t:${p.task.id}`, title: p.task.title, reasons: p.reasons,
       fromLibrary: false, deadline: p.task.deadline,
       onOpen: () => onOpenTask(p.task), onDo: () => doItNow(p.task),
     })),
-    ...libraryPicks.map((p) => ({
-      type: p.isTodo ? 'todo' : 'activity',
-      key: `${p.isTodo ? 'd' : 'a'}:${p.activity.id}`,
-      title: p.activity.label,
-      reasons: p.reasons,
-      fromLibrary: !p.isTodo,
-      isTodo: !!p.isTodo,
-      // A FACT about a date, in neutral ink — never `.dueno`'s coral (§8.5).
-      dueText: p.isTodo ? todoDueText(p.deadline, todayKey) : '',
-      deadline: null,
-      onOpen: null, onDo: () => doActivityNow(p.activity),
-    })),
+    ...libraryPicks.filter((p) => p.due).map(libraryEntry),
+    ...timedPicks.map(timedEntry),
+    ...libraryPicks.filter((p) => !p.due).map(libraryEntry),
   ];
 
   // Listed when you asked for todos — or when there is nothing else to say.
@@ -263,7 +292,13 @@ export default function WhatToDoPanel({ sched, now, mutate, onOpenTask, onClose,
                   <div className="why">{capitalize(pick.reasons.join(' · '))}</div>
                 </div>
 
-                {opening && (
+                {pick.timed && pick.onDo && (
+                  <button type="button" className="btn cta" style={{ marginTop: 8 }} onClick={pick.onDo}>
+                    <Icon name="plus" /> Add it — {formatHHMM(pick.bookFrom)}
+                  </button>
+                )}
+
+                {opening && !pick.timed && (
                   <button type="button" className="btn cta" style={{ marginTop: 8 }} onClick={pick.onDo}>
                     <Icon name="compass" /> Do it now — {formatHHMM(opening.start)}
                   </button>

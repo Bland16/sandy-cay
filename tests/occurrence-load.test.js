@@ -59,8 +59,8 @@ describe('a recurring session keeps its own load', () => {
     const once = seed(); withLoad(once, false);
     const repeats = seed(); withLoad(repeats, true);
 
-    const a = energyBudget(once, at(0, 12)).physical;
-    const b = energyBudget(repeats, at(0, 12)).physical;
+    const a = energyBudget(once, at(0, 12), at(0, 12)).physical;
+    const b = energyBudget(repeats, at(0, 12), at(0, 12)).physical;
     // 2 hours at +2 = 4. Falling back to the bucket gave 2h at +0.5 = 1 — a
     // quarter of the truth, with nothing on screen to say so.
     expect(a.net).toBeCloseTo(4, 6);

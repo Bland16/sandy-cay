@@ -72,8 +72,17 @@ function blockLine(t) {
     + `  ${fmtDur(t.getDuration())}`;
 }
 
-export default function CommitmentsEditor({ sched, mutate, weekStart, now, showToast }) {
-  const [editingId, setEditingId] = useState(null);
+/**
+ * `openId`/`onOpenChange` let the Cabana own which commitment is open, so the
+ * Shelf can open one here; without them the card keeps its own. `focusId` is the
+ * commitment whose name takes focus on opening — a copy just made elsewhere.
+ */
+export default function CommitmentsEditor({
+  sched, mutate, weekStart, now, showToast, openId, onOpenChange, focusId = null, onAddAnother,
+}) {
+  const [ownId, setOwnId] = useState(null);
+  const editingId = onOpenChange ? openId : ownId;
+  const setEditingId = onOpenChange || setOwnId;
   const commitments = sched.commitments;
   const suggestions = tagsInUse(sched).filter((t) => !sched.isTagRetired(t));
   // Injected so a surface that depends on the date is testable at a fixed one
@@ -236,6 +245,7 @@ export default function CommitmentsEditor({ sched, mutate, weekStart, now, showT
     const c = editing;
     return (
       <DrillEditor
+        key={c.id}
         title="Edit commitment"
         backLabel="All commitments"
         onBack={() => setEditingId(null)}
@@ -246,6 +256,7 @@ export default function CommitmentsEditor({ sched, mutate, weekStart, now, showT
         <Field label="name">
           <input
             className="control grow"
+            autoFocus={focusId === c.id}
             defaultValue={c.title}
             onBlur={(e) => patch(c.id, { title: e.target.value.trim() || c.title })}
             aria-label="Commitment name"
@@ -465,6 +476,7 @@ export default function CommitmentsEditor({ sched, mutate, weekStart, now, showT
           meta={commitmentMeta(c)}
           onOpen={() => setEditingId(c.id)}
           ariaLabel={`Edit commitment ${c.title}`}
+          action={onAddAnother && { label: 'Add', ariaLabel: `Add another ${c.title}`, onClick: () => onAddAnother(c.id) }}
         />
       ))}
     </DrillList>

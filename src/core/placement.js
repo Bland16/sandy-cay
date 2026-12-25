@@ -144,7 +144,7 @@ export function sleepCutoff(schedule, date) {
   return addMinutes(earliest, -hours * 60);
 }
 
-export function computeWindows(schedule, task, date, { ignoreZone = false } = {}) {
+export function computeWindows(schedule, task, date, { ignoreZone = false, avoid = null } = {}) {
   // A blocked day has no legal window for AUTOMATIC placement (D-6). One
   // subtraction here covers every automatic path at once — autoSchedule,
   // displacement, carryOver and ripple's overflow branch all route through
@@ -200,7 +200,9 @@ export function computeWindows(schedule, task, date, { ignoreZone = false } = {}
       .map((iv) => ({ start: iv.start, end: new Date(Math.min(iv.end.getTime(), cutoff.getTime())) }))
       .filter((iv) => iv.end.getTime() > iv.start.getTime());
   }
-  return windows;
+  // Protected time (REVIVAL-2026-12 §3). Like a blocked day it is not relaxed by
+  // `ignoreZone`; unlike one it is passed in, because only Re-optimize obeys it.
+  return avoid ? subtractIntervals(windows, avoid) : windows;
 }
 
 /** Occupied minutes overlapping a day's window (for fill ratio). */
@@ -275,7 +277,7 @@ export function findBestSlot(schedule, task, opts = {}) {
   let best = null;
   const lastDay = dayStart(to);
   for (let d = dayStart(from); d.getTime() <= lastDay.getTime(); d = addDays(d, 1)) {
-    const windows = computeWindows(schedule, task, d, { ignoreZone });
+    const windows = computeWindows(schedule, task, d, { ignoreZone, avoid: opts.avoid });
     if (windows.length === 0) continue;
     const capacity = dayCapacityMin(config, d) || 1;
     // ⚠️ Sliced by the CALENDAR DAY, not by `config.windows`. Since SPEC §2.1's
@@ -355,6 +357,9 @@ export function findBestSlot(schedule, task, opts = {}) {
 /**
  * Place `task` honouring deadline > zone > windows, with relaxation + parking
  * (SPEC §2.2). Mutates the task's position and its warning/info flags.
+ * With `opts.avoid` there is no last-resort park: parking would put the task
+ * inside time it was told to stay out of, so it reports failure instead and
+ * leaves the task exactly as it was.
  * @returns { placed, slot, outsideZone, warning }
  */
 export function placeTask(schedule, task, opts = {}) {
@@ -392,6 +397,7 @@ export function placeTask(schedule, task, opts = {}) {
 
   // 4) still nothing (e.g. deadline already impossible) → park at earliest
   //    pre-deadline window start; last resort keeps the task visible.
+  if (!best && opts.avoid) return { placed: false, slot: null, outsideZone: false, warning: true };
   if (!best) {
     const from = searchOpts.from ? new Date(searchOpts.from) : new Date();
     const windows = computeWindows(schedule, task, from, { ignoreZone: true });

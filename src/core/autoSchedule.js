@@ -9,12 +9,14 @@ import {
   dayStart,
   minutesBetween,
 } from './time.js';
-import { dayWindowBounds, intervalsOf, placeTask } from './placement.js';
+import { dayWindowBounds, intervalsOf, placeTask, subtractIntervals } from './placement.js';
+import { protectedSpans } from './protectedTime.js';
 import { expandRecurrence } from './recurrence.js';
 
 /** Free capacity (minutes) between `from` and a task's deadline, given the
- *  current occupied set — the slack numerator (SPEC §2.4 / 2E). */
-export function freeCapacityBefore(schedule, deadline, occupied, from) {
+ *  current occupied set — the slack numerator (SPEC §2.4 / 2E). `avoid` is time
+ *  nothing may be placed in; a task inside it is not counted twice. */
+export function freeCapacityBefore(schedule, deadline, occupied, from, avoid = []) {
   const config = schedule.config;
   let free = 0;
   for (let d = dayStart(from); d.getTime() <= dayStart(deadline).getTime(); d = addDays(d, 1)) {
@@ -33,6 +35,12 @@ export function freeCapacityBefore(schedule, deadline, occupied, from) {
       const a = Math.max(iv.start.getTime(), winStart.getTime());
       const z = Math.min(iv.end.getTime(), winEnd.getTime());
       if (z > a) occMin += Math.round((z - a) / 60000);
+    }
+    for (const span of avoid) {
+      const start = new Date(Math.max(span.start.getTime(), winStart.getTime()));
+      const end = new Date(Math.min(span.end.getTime(), winEnd.getTime()));
+      if (end <= start) continue;
+      for (const gap of subtractIntervals([{ start, end }], occupied)) occMin += minutesBetween(gap.start, gap.end);
     }
     free += Math.max(0, capMin - occMin);
   }
@@ -58,7 +66,7 @@ function compareCandidates(a, b) {
 }
 
 /**
- * @returns { placed: Task[] (placement order), warnings: Task[] }
+ * @returns { placed: Task[] (placement order), warnings: Task[], protectedCount }
  */
 export function autoSchedule(schedule, opts = {}) {
   const config = schedule.config;
@@ -87,6 +95,10 @@ export function autoSchedule(schedule, opts = {}) {
   // recurrence occurrences for the week.
   const anchors = [];
   const candidates = [];
+  // Every span, because a task pulled in by its deadline may sit in another week.
+  const spans = protectedSpans(config);
+  const isProtected = (t) => spans.some((s) => s.start < t.endTime && s.end > t.startTime);
+  let protectedCount = 0;
   for (const t of schedule.tasks) {
     if (t.chunking) continue; // parent bookkeeping record, not a grid object
     if (t.recurrence) continue; // materialized separately below
@@ -98,7 +110,9 @@ export function autoSchedule(schedule, opts = {}) {
     if (t.completion === 'skipped') continue;
     if (t.completion != null) { anchors.push(t); continue; }
     if (t.isAnchored(protectedTags)) anchors.push(t);
-    else if (t.type === 'flexible' && !t.pinned) candidates.push(t);
+    else if (t.type === 'flexible' && !t.pinned) {
+      if (isProtected(t)) { anchors.push(t); protectedCount += 1; } else candidates.push(t);
+    }
     else anchors.push(t);
   }
   for (const t of schedule.tasks) {
@@ -106,6 +120,8 @@ export function autoSchedule(schedule, opts = {}) {
   }
 
   const occupied = intervalsOf(anchors);
+  const inRange = protectedSpans(config, from, addDays(dayStart(to), 1));
+  const avoid = inRange.length ? inRange : undefined;
   const placed = [];
   const warnings = [];
   const remaining = [...candidates];
@@ -115,7 +131,7 @@ export function autoSchedule(schedule, opts = {}) {
       let slack = Infinity;
       let urgent = false;
       if (t.deadline) {
-        slack = freeCapacityBefore(schedule, t.deadline, occupied, from) - t.getDuration();
+        slack = freeCapacityBefore(schedule, t.deadline, occupied, from, spans) - t.getDuration();
         urgent = slack < t.getDuration() * config.urgencyFactor;
       }
       return { t, slack, urgent };
@@ -124,7 +140,14 @@ export function autoSchedule(schedule, opts = {}) {
     const pick = meta[0].t;
     remaining.splice(remaining.indexOf(pick), 1);
 
-    const res = placeTask(schedule, pick, { from, to, occupied });
+    const res = placeTask(schedule, pick, { from, to, occupied, avoid });
+    if (!res.placed) {
+      // No room outside the protected time: it stays where it was, flagged.
+      pick.schedulingWarning = true;
+      occupied.push({ start: pick.startTime, end: pick.endTime, task: pick });
+      warnings.push(pick);
+      continue;
+    }
     // NB: placedBy is deliberately NOT reset to 'auto' here.
     //
     // OD-3 makes it a soft preference: hand-placing a task rewards it with a
@@ -139,5 +162,5 @@ export function autoSchedule(schedule, opts = {}) {
     if (res.warning) warnings.push(pick);
   }
 
-  return { placed, warnings };
+  return { placed, warnings, protectedCount };
 }

@@ -12,7 +12,7 @@ import TagManager from '../src/ui/components/TagManager.jsx';
 import EnergyCard from '../src/ui/components/EnergyCard.jsx';
 import ZonesEditor from '../src/ui/components/ZonesEditor.jsx';
 
-afterEach(cleanup);
+afterEach(() => { cleanup(); vi.useRealTimers(); });
 
 // mutate(fn) applies fn to the live schedule and forces a re-render — the same
 // contract useEngine#mutate gives the real Cabana.
@@ -106,6 +106,8 @@ describe('§7.1 — a long activity list stays navigable', () => {
   });
 
   it('most-used ranks by instantiations in the window, and leaving the bucket clears the filter', () => {
+    // "Most used" looks back over a window, so the clock is part of the fixture.
+    vi.useFakeTimers({ toFake: ['Date'], now: new Date(2026, 6, 20, 12) });
     const s = bucketOf(12);
     const target = s.activities.find((a) => a.label === 'Act 07');
     for (let i = 0; i < 3; i += 1) {

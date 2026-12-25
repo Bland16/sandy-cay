@@ -67,10 +67,13 @@ describe('ratedSamples — the one door', () => {
   });
 
   it('energy calibration reaches "calibrated" from recurring ratings alone', () => {
+    // A fixed now: calibration only counts recent weeks, so reading the real clock
+    // made this fail eight weeks after it was written.
+    const now = D(35, 12); // 5 Oct 2026
     const { s } = withGym();
-    expect(energyCalibration(s).calibrated).toBe(false);
+    expect(energyCalibration(s, now).calibrated).toBe(false);
     rateWeeks(s, 4, { completion: 'done', satisfaction: { overall: 4, energy: 1 } });
-    const cal = energyCalibration(s);
+    const cal = energyCalibration(s, now);
     expect(cal.weeksRated).toBeGreaterThanOrEqual(3);
     expect(cal.calibrated).toBe(true);
   });

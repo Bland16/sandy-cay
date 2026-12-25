@@ -160,3 +160,17 @@ export function layoutDay(segments, startHour, pxh, floorPx = 26) {
     };
   });
 }
+
+/** Protected time as bands in one grid-day column (REVIVAL-2026-12 §3). `date`
+ *  is the column's day; a long span is cut across every column it crosses. */
+export function protectedBands(spans, date, startHour, pxh) {
+  const top = new Date(date.getFullYear(), date.getMonth(), date.getDate(), startHour).getTime();
+  const bottom = new Date(date.getFullYear(), date.getMonth(), date.getDate() + 1, startHour).getTime();
+  return spans
+    .filter((s) => s.start.getTime() < bottom && s.end.getTime() > top)
+    .map((s) => {
+      const from = Math.max(s.start.getTime(), top);
+      const to = Math.min(s.end.getTime(), bottom);
+      return { key: `protected-${from}`, top: ((from - top) / 3600000) * pxh, height: ((to - from) / 3600000) * pxh };
+    });
+}

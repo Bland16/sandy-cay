@@ -293,7 +293,9 @@ describe('it is actually MOUNTED, not merely written', () => {
     // eslint-disable-next-line no-console
     console.log(`\nCABANA CARDS: ${signs.join(' | ')}\n`);
     expect(signs).toContain('Standing commitments');
-    expect(screen.getByText(/4h\/week/)).toBeTruthy();
+    // In ITS card: the Shelf lists the same commitment.
+    const card = [...document.querySelectorAll('.cabcard')].find((x) => x.textContent.startsWith('Standing commitments'));
+    expect(card.textContent).toMatch(/4h\/week/);
   });
 });
 

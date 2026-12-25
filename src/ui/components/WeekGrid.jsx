@@ -1,9 +1,9 @@
 // WeekGrid — 7 day columns + time axis. Real tasks from getTasksForWeek,
 // positioned by time; zones drawn as bands; day headers click into a day view.
 import { useRef, useEffect, useLayoutEffect } from 'react';
-import { addDays, sameDay, hhmmToMinutes, dayStart, routineWaits } from '../../core/index.js';
+import { addDays, sameDay, hhmmToMinutes, dayStart, routineWaits, protectedSpans } from '../../core/index.js';
 import { DAY_NAMES, DAY_KEYS, hourLabel, gridBounds, windowForDay } from '../format.js';
-import { columnItems, layoutDay, layoutRemainders } from '../layout.js';
+import { columnItems, layoutDay, layoutRemainders, protectedBands } from '../layout.js';
 import { BASE_PXH_WEEK, DEFAULT_ZOOM, pxhFor, floorPxFor } from '../zoom.js';
 import { usePinchZoom } from '../usePinchZoom.js';
 import TaskCard from './TaskCard.jsx';
@@ -261,6 +261,11 @@ export default function WeekGrid({
             >
               {offWindowBands(sched.config, DAY_KEYS[i], start, end, pxh).map((b) => (
                 <div className="offwindow" key={b.key} style={{ top: b.top, height: b.height }} aria-hidden="true" />
+              ))}
+              {protectedBands(protectedSpans(sched.config), date, start, pxh).map((b) => (
+                <div className="protectedband" key={b.key} style={{ top: b.top, height: b.height }}>
+                  <span className="tag">protected</span>
+                </div>
               ))}
               {waits.map((b) => (
                 /* Drawn BEFORE the cards and behind them, and inert to the

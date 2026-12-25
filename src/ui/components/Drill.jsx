@@ -9,15 +9,24 @@
 // presentational. Opening is setEditingId(id); back is setEditingId(null).
 import Icon from '../Icon.jsx';
 
-/** One row in a collection list: [swatch?] [name] [·meta·] [open ›]. */
-export function DrillRow({ label, meta, swatch, onOpen, ariaLabel, openLabel = 'edit' }) {
-  return (
+/** One row in a collection list: [swatch?] [name] [·meta·] [open ›].
+ *  `action` puts a second button BESIDE the row — `{ label, ariaLabel, onClick }`.
+ *  Never inside it: the row is itself a button. */
+export function DrillRow({ label, meta, swatch, onOpen, ariaLabel, openLabel = 'edit', action }) {
+  const row = (
     <button className="editrow" onClick={onOpen} aria-label={ariaLabel}>
       {swatch && <span aria-hidden="true" className="erswatch" style={{ background: swatch }} />}
       <b className="ername">{label}</b>
       {meta && <span className="ermeta">{meta}</span>}
       <span aria-hidden="true" className="erchev">{openLabel} ›</span>
     </button>
+  );
+  if (!action) return row;
+  return (
+    <div className="editpair">
+      {row}
+      <button type="button" className="btn2 ghost" onClick={action.onClick} aria-label={action.ariaLabel}>{action.label}</button>
+    </div>
   );
 }
 

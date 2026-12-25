@@ -332,6 +332,7 @@ function reviveChunking(ch) {
       from: ch.range?.from ? dateFromJSON(ch.range.from) : null,
       until: ch.range?.until ? dateFromJSON(ch.range.until) : null,
     },
+    ...(Number.isFinite(ch.shelvedAt) ? { shelvedAt: ch.shelvedAt } : {}),
   };
 }
 
@@ -342,5 +343,7 @@ function chunkingToJSON(ch) {
     minChunk: ch.minChunk,
     maxChunk: ch.maxChunk,
     range: { from: dateToJSON(ch.range?.from), until: dateToJSON(ch.range?.until) },
+    // Only when on the shelf: a key on every project would mark them all changed.
+    ...(ch.shelvedAt ? { shelvedAt: ch.shelvedAt } : {}),
   };
 }

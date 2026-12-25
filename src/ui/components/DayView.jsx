@@ -1,9 +1,9 @@
 // DayView — single day, replaces the main area with its own ✕ back control
 // (per the B+C layout: day view is a main-area mode, not the panel).
 import { useRef } from 'react';
-import { addDays, hhmmToMinutes } from '../../core/index.js';
+import { addDays, hhmmToMinutes, protectedSpans } from '../../core/index.js';
 import { DAY_FULL, DAY_KEYS, MONTHS, hourLabel, gridBounds } from '../format.js';
-import { columnItems, layoutDay, layoutRemainders } from '../layout.js';
+import { columnItems, layoutDay, layoutRemainders, protectedBands } from '../layout.js';
 import { BASE_PXH_DAY, DEFAULT_ZOOM, pxhFor, floorPxFor } from '../zoom.js';
 import { usePinchZoom } from '../usePinchZoom.js';
 import TaskCard from './TaskCard.jsx';
@@ -82,6 +82,11 @@ export default function DayView({
           data-end-hour={end}
           data-pxh={pxh}
         >
+          {protectedBands(protectedSpans(sched.config), date, start, pxh).map((b) => (
+            <div className="protectedband" key={b.key} style={{ top: b.top, height: b.height }}>
+              <span className="tag">protected</span>
+            </div>
+          ))}
           {bands.map((b) => (
             <div className="zone" key={b.key} style={{ top: b.top, height: b.height }}><span className="tag">{b.label}</span></div>
           ))}

@@ -1,7 +1,7 @@
 // format.js — pure presentation helpers (no engine mutation). Time math for
 // display only; the engine remains the source of truth for scheduling.
 
-import { formatHHMM, weekStart, addDays, isoWeek } from '../core/index.js';
+import { formatHHMM, weekStart, addDays, isoWeek, gridDayOf, DAY_START_HOUR } from '../core/index.js';
 
 export const DAY_NAMES = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
 export const DAY_FULL = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday'];
@@ -65,7 +65,6 @@ export function decimalHour(date) {
  *  a 02:00 task belongs to the night it actually belongs to (the previous
  *  column, row 26) instead of jumping to the next day. Rows therefore run
  *  5 → 29, and hour 26 means 02:00 tomorrow. */
-export const DAY_START_HOUR = 5;
 export function gridBounds() {
   return { start: DAY_START_HOUR, end: DAY_START_HOUR + 24 }; // 5 → 29
 }
@@ -76,13 +75,19 @@ export function gridHour(date) {
   return h < DAY_START_HOUR ? h + 24 : h;
 }
 
-/** The calendar day whose 05:00→05:00 window contains `date`. A 02:00 Tuesday
- *  task belongs to Monday's column. */
-export function gridDayOf(date) {
-  const d = new Date(date.getTime());
-  if (d.getHours() < DAY_START_HOUR) d.setDate(d.getDate() - 1);
-  d.setHours(0, 0, 0, 0);
-  return d;
+// `gridDayOf` and `DAY_START_HOUR` live in core/time.js, because the tidy and
+// protected time have to agree with these columns about which day 02:00 is.
+export { gridDayOf, DAY_START_HOUR };
+
+/** What a Re-optimize did, for the toast. Both buttons say it the same way. */
+export function reoptimizedMessage({ placed, warnings, protectedCount }) {
+  return `Re-optimized · ${placed.length} placed, ${warnings.length} flagged`
+    + (protectedCount ? `, ${protectedCount} protected` : '');
+}
+
+/** "Mon 19:00–21:00, Wed 18:00–19:00" for an activity's set times. */
+export function timesText(times) {
+  return times.map((t) => `${DAY_NAMES[DAY_KEYS.indexOf(t.day)]} ${t.start}–${t.end}`).join(', ');
 }
 
 /** The auto-placement window for a day key (§2.1) — the hours outside it are

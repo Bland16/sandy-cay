@@ -43,6 +43,7 @@
 
 import { toRRULE } from './ical.js';
 import { reviveRecurrence } from './recurrenceSerde.js';
+import { periodToShow } from './recurrence.js';
 
 /** The property namespace, exported so every encoder shares ONE definition. */
 export const NS = 'sc';
@@ -233,7 +234,7 @@ export function safeRRULE(json) {
   const rule = untilForGoogle(toRRULE({ ...json, recurrence: reviveRecurrence(rec) }));
   if (!rule) return { rule: null, reason: null };
 
-  const period = (rec.periods || []).find((p) => !p.effectiveUntil) || (rec.periods || [])[0];
+  const period = periodToShow(rec);
   const windows = (period && period.windows) || [];
 
   // 1. One time, or no rule.
@@ -297,7 +298,7 @@ const DAY_INDEX = { sun: 0, mon: 1, tue: 2, wed: 3, thu: 4, fri: 5, sat: 6 };
 export function timeGroups(json) {
   const rec = json.recurrence;
   if (!rec) return [];
-  const period = (rec.periods || []).find((p) => !p.effectiveUntil) || (rec.periods || [])[0];
+  const period = periodToShow(rec);
   const windows = (period && period.windows) || [];
   if (windows.length < 2) return [];
   // ⚠️ WEEKLY ONLY. A split part is built around a set of WEEKDAYS, and a
@@ -575,7 +576,7 @@ export function encodeTaskParts(task, opts = {}) {
 
   const anchor = json.startTime ? new Date(json.startTime) : new Date();
   const rec = json.recurrence;
-  const period = (rec.periods || []).find((p) => !p.effectiveUntil) || (rec.periods || [])[0];
+  const period = periodToShow(rec);
 
   return groups.map((g, i) => {
     // Each part starts on one of ITS OWN days, which is what keeps Google from

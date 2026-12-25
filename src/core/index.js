@@ -21,8 +21,10 @@ export {
   weekStart, addDays, atTime, dateKey, dateFromKey, sameDay, placementFrom,
   formatHHMM, hhmmToMinutes, dayStart, addMinutes, minutesBetween,
   isoWeek, isoWeekKey, lastRunDay, untilAfterLastRun, weekdayIndex, dayKeyOf,
+  gridDayOf, DAY_START_HOUR,
 } from './time.js';
-export { chooseConflictStrategy, strategyCosts, resolveDropConflicts } from './conflicts.js';
+export { chooseConflictStrategy, strategyCosts, resolveDropConflicts, classifyBlockers } from './conflicts.js';
+export { timedSessionOn, timedActivities, placeTimedActivity } from './timed.js';
 export { rippleShift } from './ripple.js';
 export { evacuateDay, blockRange } from './evacuate.js';
 export { isFullDayBlocker, planBlockerConversion, convertBlockersToDayNotes } from './blockersToNotes.js';
@@ -34,7 +36,13 @@ export {
 export { carryOver, letThemGo } from './carryOver.js';
 export { checkRollover, commitRollover, weekAfter, weekKeyOf } from './rollover.js';
 export { autoSchedule, freeCapacityBefore } from './autoSchedule.js';
-export { expandRecurrence, addException, splitPeriod, periodFor, temporaryChange, endRecurrence, dateOfOccurrence, occursOn } from './recurrence.js';
+export { periodToShow, expandRecurrence, addException, splitPeriod, periodFor, temporaryChange, endRecurrence, dateOfOccurrence, occursOn } from './recurrence.js';
+export { suggestStretch, planTidy, applyTidy, inInactiveSpan } from './tidy.js';
+export { protectedSpans, spanFromForm, protectTime, clearProtected } from './protectedTime.js';
+export {
+  isOpenProject, projectStatus, unfinishedSessions, rangeProblem, shelveProject, unshelveProject, copyProject,
+  copyCommitment, repeatsInWeek, addRepeatSession,
+} from './shelf.js';
 export { DayNote } from './DayNote.js';
 export { Commitment } from './Commitment.js';
 export { RoutineInstance } from './RoutineInstance.js';

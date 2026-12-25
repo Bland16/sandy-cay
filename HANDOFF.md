@@ -15,7 +15,39 @@ work nobody can see, and a handoff describing a world that no longer exists.
 Finishing the write-up is part of the task, not what you do with what is left
 over.
 
-## ▶ TODOS AND THE SYNC REPAIRS (2026-10-01 → 05) — READ THIS FIRST
+## ▶ REVIVAL (2026-12-24) — READ THIS FIRST
+
+Spec: **`design/REVIVAL-2026-12.md`**. Built on the branch `revival-2026-12`,
+merged to `main` on the user's word.
+
+**Reload BOTH devices before using any of this.** An older build strips the new activity
+fields and `shelvedAt` from anything it saves.
+
+| | |
+|---|---|
+| Tidy weeks you were away | Footlocker. `tidy.js`, `TidyReview.jsx`. The USER runs it, after a backup |
+| Protect time | Week menu. `protectedTime.js`. Binds `autoSchedule` and nothing else |
+| Set-time activities | `timed.js`, `TimesEditor.jsx`, offered in Something To Do |
+| Shelf, and the new card order | `shelf.js`, `ShelfCard.jsx` |
+
+**Shared rules that now have one home.** `periodToShow` picks the pattern a calendar series
+shows (it was written out four times). `classifyBlockers` says what is in the way, for a drop
+and for an offer. `gridDayOf` moved to `core/time.js`. Project and commitment code claims a
+free id through `_uniqueId`.
+
+**Where the build is narrower than the spec's wording:**
+
+- A repeat whose sessions in the stretch are ALL finished is not listed to end. Otherwise the
+  one-day periods a tidy leaves would be offered again on a second run.
+- A set-time activity with under 15 minutes left is not shown, since adding it would refuse.
+- Adding a project from the Shelf checks its dates the way Bring back does.
+
+**Also fixed: a project's last session missed its own deadline.** `redistribute` spread onto the
+last date, whose midnight IS the deadline, so with two or more sessions the last was parked there
+and flagged. It now stops the day before. Projects already on the calendar keep their old
+sessions until something redistributes them.
+
+## ▶ TODOS AND THE SYNC REPAIRS (2026-10-01 → 05)
 
 **Everything is in `design/TODO-LIST.md`**: the spec, three rounds of agent
 audit, every decision and what is still open (§9.13, §9.14). Read that, not a

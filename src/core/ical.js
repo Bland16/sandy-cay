@@ -15,7 +15,7 @@
 
 import { Task } from './Task.js';
 import { addMinutes, lastRunDay, untilAfterLastRun, dateKey, addDays } from './time.js';
-import { periodActiveOn } from './recurrence.js';
+import { periodActiveOn, periodToShow } from './recurrence.js';
 
 const DAY_TO_BYDAY = { mon: 'MO', tue: 'TU', wed: 'WE', thu: 'TH', fri: 'FR', sat: 'SA', sun: 'SU' };
 
@@ -90,7 +90,7 @@ const unescapeText = (s) => String(s ?? '').replace(/\\n/g, '\n').replace(/\\,/g
 /** A task's active recurrence period → an RRULE, or null. */
 export function toRRULE(task) {
   if (!task.recurrence) return null;
-  const period = (task.recurrence.periods || []).find((p) => !p.effectiveUntil) || (task.recurrence.periods || [])[0];
+  const period = periodToShow(task.recurrence);
   if (!period || !(period.windows || []).length) return null;
   const freq = period.freq || 'weekly';
   const interval = period.interval ?? 1;

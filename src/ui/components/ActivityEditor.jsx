@@ -5,6 +5,7 @@
 // the bucket.
 import TagEditor from './TagEditor.jsx';
 import EnergyControl from './EnergyControl.jsx';
+import TimesEditor from './TimesEditor.jsx';
 import Icon from '../Icon.jsx';
 
 const ZERO = { mental: 0, physical: 0, social: 0, creative: 0 };
@@ -40,7 +41,9 @@ export default function ActivityEditor({ sched, mutate, activityId, onBack, sugg
           </select>
         </div>
       </div>
-      <div className="field stack">
+      <TimesEditor key={a.id} activity={a} patch={patch} />
+      {/* A set time IS the length, so the range would be a second answer. */}
+      {!a.times && <div className="field stack">
         <span className="flabel">length</span>
         <div className="fctl rangefield">
           <input className="control num" type="number" min="15" step="5" value={a.durationMin} onChange={(e) => { const min = clampMin(e.target.value); patch({ durationMin: min, durationMax: Math.max(min, a.durationMax) }); }} aria-label={`${a.label} minimum minutes`} />
@@ -51,7 +54,7 @@ export default function ActivityEditor({ sched, mutate, activityId, onBack, sugg
         {/* The floor is a grid fact (OD-1), not a preference — say so rather than
             silently rounding someone's 5 up to 15. */}
         <div className="field-help">15 minutes is the shortest block the grid can hold.</div>
-      </div>
+      </div>}
       <div className="field">
         <span className="flabel">priority</span>
         <div className="fctl">

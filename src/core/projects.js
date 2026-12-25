@@ -33,6 +33,12 @@ export function sliceChunks(total, minChunk, maxChunk) {
   return sizes;
 }
 
+/** Ids restart on every page load, so a new task can be handed one already in
+ *  use. Bare schedules in tests and probes have no `_uniqueId`. */
+function claimId(schedule, task) {
+  if (typeof schedule._uniqueId === 'function') schedule._uniqueId(task);
+}
+
 function removeById(schedule, id) {
   const i = schedule.tasks.findIndex((t) => t.id === id);
   if (i >= 0) schedule.tasks.splice(i, 1);
@@ -59,6 +65,9 @@ export function addProject(schedule, data) {
     endTime: addMinutes(chunking.range.from, 0),
     chunking,
   });
+  // Before any child takes `parent.id`: sharing the id of the project this was
+  // copied from would hand its sessions to `redistribute` to delete.
+  claimId(schedule, parent);
   schedule.tasks.push(parent);
   const children = materialize(schedule, parent, { now: data.now });
   return { parent, children };
@@ -67,6 +76,7 @@ export function addProject(schedule, data) {
 /** (Re)build the auto-placed children so the total is conserved. Completed and
  *  user-placed children are preserved; only auto children flex. */
 export function redistribute(schedule, parent, opts = {}) {
+  if (parent.chunking.shelvedAt) return []; // on the shelf: it gets no sessions
   const children = schedule.tasks.filter((t) => t.parentId === parent.id);
   const preserved = children.filter((t) => t.completion !== null || t.placedBy === 'user');
   const auto = children.filter((t) => t.completion === null && t.placedBy !== 'user');
@@ -114,7 +124,12 @@ export function redistribute(schedule, parent, opts = {}) {
   // day that turns out to be full lets the chunk fall forward rather than park.
   // `commitmentWeek` records what the strict version cost: in a 2000-week fuzz,
   // 68 of 77 parked sittings were a sitting re-homed onto a day without room.
-  const days = eachDay(from, range.until);
+  //
+  // ⚠️ UP TO THE LAST DATE, NOT ONTO IT. `until` is a deadline at that date's
+  // midnight, so the date itself has no usable time: walking onto it parked the
+  // last chunk there, past its own deadline and flagged, in every project of two
+  // or more. `generate.js` ends its walk the same way.
+  const days = eachDay(from, addMinutes(range.until, -1));
   const spread = spreadDays(days, sizes.length);
   // More chunks than days has to double up somewhere; round-robin distributes
   // the extras instead of dropping them all back on day one.
@@ -139,6 +154,7 @@ export function redistribute(schedule, parent, opts = {}) {
       endTime: addMinutes(chunkFrom, size),
       deadline: range.until,
     });
+    claimId(schedule, child);
     const res = placeTask(schedule, child, { from: chunkFrom, to: range.until, occupied });
     child.placedBy = 'auto';
     schedule.tasks.push(child);

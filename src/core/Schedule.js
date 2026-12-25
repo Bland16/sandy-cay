@@ -4,7 +4,7 @@
 import { Task } from './Task.js';
 import { Zone } from './Zone.js';
 import { Bucket } from './Bucket.js';
-import { Activity } from './Activity.js';
+import { Activity, normaliseTimes } from './Activity.js';
 import { DayNote } from './DayNote.js';
 import { Todo } from './Todo.js';
 import { Commitment } from './Commitment.js';
@@ -12,6 +12,7 @@ import { RoutineInstance } from './RoutineInstance.js';
 import { makeId, makeRandomId } from './ids.js';
 import { blendColors } from './color.js';
 import { makeConfig } from './config.js';
+import { inInactiveSpan } from './tidy.js';
 import { normalizeWeights } from './scoring.js';
 import { LearningModule } from './learning.js';
 import {
@@ -966,6 +967,7 @@ export class Schedule {
     const a = this.activities.find((x) => x.id === id);
     if (!a) return null;
     Object.assign(a, changes);
+    Object.assign(a, normaliseTimes(a)); // this door assigns unchecked
     this._touch();
     return a;
   }
@@ -1229,7 +1231,10 @@ export class Schedule {
   // ---- learning ----------------------------------------------------------
   retrain(opts = {}) {
     // `Number.isFinite`, not `typeof === 'number'` — see learning.js#train.
-    const rated = this.ratedSamples().filter((t) => Number.isFinite(t.satisfaction.overall));
+    // A stretch the user tidied away is not evidence about how they live
+    // (REVIVAL-2026-12 §2). The ratings stay stored; training passes them over.
+    const rated = this.ratedSamples()
+      .filter((t) => Number.isFinite(t.satisfaction.overall) && !inInactiveSpan(this.config, t.startTime));
     this.learning.train(rated, opts);
     this._touch();
     return this.learning.sampleCount;

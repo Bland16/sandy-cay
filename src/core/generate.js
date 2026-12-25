@@ -387,6 +387,8 @@ export function generateSittings(schedule, commitment, opts = {}) {
     // floor is only ever as good as the `from` given to it, which is the exact
     // wording of the bug already fixed in `redistribute`.
     const searchFrom = day.getTime() < now.getTime() ? now : day;
+    // Ids restart on every page load; a planning copy has no `_uniqueId`.
+    if (typeof schedule._uniqueId === 'function') schedule._uniqueId(child);
     const res = placeTask(schedule, child, { from: searchFrom, to: day, occupied });
     if (res && res.warning) child.schedulingWarning = true;
     schedule.tasks.push(child);

@@ -142,6 +142,11 @@ body {
   font-family: var(--font-body); font-size: 12.5px; font-weight: 600; color: var(--ink); border-radius: 8px; cursor: pointer; text-align: left;
 }
 .weekmenu button:hover, .menu-item:hover { background: var(--paper-shade); }
+.protectform { width: 240px; }
+.protectform:focus { outline: none; }
+/* The day view's header sits at the topbar's own level and comes later, so on a
+   phone it painted over an open menu. */
+.topbar:has(.dropdown) { z-index: calc(var(--z-topbar) + 1); }
 .datejump { top: 40px; left: 0; width: 210px; }
 .datejump .mm-head { display: flex; justify-content: space-between; align-items: center; font-family: var(--font-display); font-size: 13px; padding: 3px 6px 7px; }
 .datejump .mm-grid { display: grid; grid-template-columns: repeat(7, 1fr); gap: 2px; }
@@ -384,6 +389,24 @@ body {
   position: absolute; left: 0; right: 0; z-index: var(--z-zone); background: rgba(46,140,153,.10);
   border-block: 1px dashed rgba(46,140,153,.55); pointer-events: none;
 }
+
+/* Protected time: Re-optimize stays out. The blocked day's sand hatch, because it
+   is the same kind of statement about a shorter stretch. Behind the cards and
+   inert, since the user's own hand is still welcome here. */
+.protectedband {
+  position: absolute; left: 0; right: 0; z-index: var(--z-zone); pointer-events: none;
+  background-image: repeating-linear-gradient(135deg, transparent 0 6px, rgba(138,107,50,.16) 6px 12px);
+  border-block: 1px dashed rgba(138,107,50,.45);
+}
+.protectedband .tag {
+  position: absolute; top: 2px; right: 3px; font-family: var(--font-type); font-size: 8.5px; letter-spacing: .04em;
+  color: var(--ink); background: var(--paper-shade); border-radius: 4px; padding: 0 4px;
+}
+.protectlist { list-style: none; margin: 8px 0 0; padding: 0; font-size: 11.5px; }
+.protectlist li { display: flex; align-items: center; gap: 6px; }
+.protectlist li span { flex: 1; min-width: 0; }
+.weekmenu .protectlist button { width: auto; }
+.formnote { font-size: 11px; line-height: 1.4; margin: 8px 0 0; }
 
 /* ---------- a routine's WAIT, as a band (design/ROUTINES.md §UI) ----------
    Deliberately the same shape as `.zone` — the user asked for "a tint that kind
@@ -909,7 +932,9 @@ body.sc-dragging { user-select: none; }
   margin-left: auto; font-family: var(--font-body); font-weight: 800; font-size: 12px; color: var(--cab-text);
   background: rgba(0,0,0,.25); border: 2px solid var(--cab-trim); border-radius: 9px; padding: 8px 12px; cursor: pointer; display: flex; gap: 7px; align-items: center;
 }
-.cabgrid { display: grid; grid-template-columns: repeat(auto-fit, minmax(250px, 1fr)); gap: 16px; padding: 18px; }
+/* Never more than 4 columns: a quarter of the width, less the 3 gaps, is the
+   smallest a column may be. More than that and the cards leave their rows. */
+.cabgrid { display: grid; grid-template-columns: repeat(auto-fit, minmax(max(250px, calc((100% - 48px) / 4)), 1fr)); gap: 16px; padding: 18px; }
 .cabcard { background: rgba(20,12,6,.34); border: 2px solid var(--cab-trim); border-radius: 14px; padding: 14px; }
 .cabsign {
   font-family: var(--font-display); font-size: 16px; color: var(--cab-accent); background: rgba(0,0,0,.28);
@@ -955,6 +980,11 @@ body.sc-dragging { user-select: none; }
 /* Long names shorten rather than reflow the row. */
 .calrow .calname { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .calrow .calmeta { font-family: var(--font-type); font-size: 9px; opacity: .55; flex: none; }
+/* Tidy review: long lists scroll inside the card, as the todo rows do. */
+.tidyreview { margin-top: 10px; padding-top: 8px; border-top: 1.5px dashed var(--cab-trim); }
+.tidyreview:focus { outline: none; }
+/* `minmax(0, …)`: a long name must shorten, not push the date out of the card. */
+.tidyrows { max-height: 240px; overflow-y: auto; grid-template-columns: minmax(0, 1fr); }
 .calrow:focus-within { outline: 2px solid var(--cab-accent); outline-offset: 1px; }
 
 .calexport { display: flex; gap: 6px; align-items: center; margin-bottom: 2px; }
@@ -1035,6 +1065,8 @@ body.sc-dragging { user-select: none; }
 .rangefield .rdash { opacity: .6; }
 .rangefield .runit { font-size: 10.5px; opacity: .65; }
 
+.timeremove.btn2 { flex: none; min-width: 0; padding: 4px 8px; }
+
 /* a collection list row (the neutral name for .zonerow — not zone-specific) */
 .editrow {
   display: flex; gap: 8px; align-items: center; width: 100%; text-align: left;
@@ -1057,6 +1089,17 @@ body.sc-dragging { user-select: none; }
 /* Right-aligned on whichever line it lands on, and never shrinks. */
 .editrow .erchev { flex: none; opacity: .5; margin-left: auto; }
 .editrow .erswatch { display: inline-block; width: 12px; height: 12px; border-radius: 3px; flex: none; }
+/* A row with a second button beside it (DrillRow's `action`). */
+.editpair { display: flex; gap: 6px; align-items: stretch; margin: 5px 0; }
+.editpair .editrow { margin: 0; flex: 1; min-width: 0; }
+.editpair > .btn2 { flex: none; min-width: 0; padding: 5px 10px; }
+/* A Shelf row is not itself a button, so it must not look pressable. */
+.shelfrow { cursor: default; }
+.shelfrow:hover { border-color: var(--cab-trim); }
+.shelfacts { display: flex; gap: 6px; margin-left: auto; flex: none; }
+.shelfacts .btn2 { flex: none; min-width: 0; padding: 5px 9px; }
+/* The ghost border is the card's own brown; in a row it has to show. */
+.shelfacts .btn2.ghost, .editpair > .btn2.ghost { border-color: var(--cab-trim); }
 .editrow .ername { color: var(--cab-accent); }
 /* "ENGR: 2h of 4h laid out." — one per commitment already laid out this week,
    each on its own line. Never a bare "done": the week can hold less than it
@@ -1362,6 +1405,13 @@ button:focus-visible, .dhopen:focus-visible, .card:focus-visible, .slot:focus-vi
      in a 660px column meant for a desktop reading pane. */
   .dvgrid { max-width: none; }
   .dvhead { padding: 8px 12px; }
+  /* The menu button is mid-screen here, so a form hung from it runs off the left.
+     Fixed means the page cannot scroll it into view, so it scrolls itself: held
+     sideways, a phone is shorter than the form. */
+  .weekmenu.protectform {
+    position: fixed; top: 8px; left: 8px; right: 8px; width: auto;
+    max-height: calc(100vh - 16px); max-height: calc(100dvh - 16px); overflow-y: auto;
+  }
   .dvhead .dvt { font-size: 17px; }
   .dvcol { margin: 0 8px; }
 

@@ -64,6 +64,8 @@ export class Todo extends Activity {
       // the Routines card and could be run twice.
       steps: null,
       travelMin: 0,
+      // Nor does it happen at set times; those belong to the library.
+      times: null,
     });
     this.deadline = asDeadline(data.deadline);
   }

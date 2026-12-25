@@ -98,6 +98,19 @@ export function sameDay(a, b) {
   return dayStart(a).getTime() === dayStart(b).getTime();
 }
 
+/** The displayed day runs 05:00 → 05:00, so a 02:00 task belongs to the night it
+ *  actually belongs to rather than to the next date. */
+export const DAY_START_HOUR = 5;
+
+/** The calendar day whose 05:00→05:00 window contains `date`. A 02:00 Tuesday
+ *  task belongs to Monday's column. */
+export function gridDayOf(date) {
+  const d = new Date(date.getTime());
+  if (d.getHours() < DAY_START_HOUR) d.setDate(d.getDate() - 1);
+  d.setHours(0, 0, 0, 0);
+  return d;
+}
+
 /** Whole weeks between two dates (by their week-starts). Signed. */
 export function weeksBetween(a, b) {
   const wa = weekStart(a);

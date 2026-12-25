@@ -6,6 +6,7 @@
 
 import { slug } from './ids.js';
 import { normalizeLoad } from './energy.js';
+import { DAY_KEYS, dateFromKey, dateKey } from './time.js';
 
 const MIN_DURATION = 15; // grid minimum (OD-1) — the wave/sand borders can't cross
 const DEFAULT_MAX = 60;
@@ -65,6 +66,26 @@ function reviveStep(raw, i) {
   };
 }
 
+const isClock = (v) => typeof v === 'string' && /^([01]\d|2[0-3]):[0-5]\d$/.test(v);
+const isDay = (v) => typeof v === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(v) && dateKey(dateFromKey(v)) === v;
+
+/**
+ * SET TIMES (design/REVIVAL-2026-12.md §4). Bad rows are dropped, and with no
+ * rows left the other two mean nothing, so all three go. An `end` before its
+ * `start` is the next day. A bad cutoff becomes null, which reads as the default.
+ */
+export function normaliseTimes({ times, timesUntil, hideBeforeEndMin } = {}) {
+  const rows = (Array.isArray(times) ? times : [])
+    .filter((t) => t && DAY_KEYS.includes(t.day) && isClock(t.start) && isClock(t.end) && t.start !== t.end)
+    .map(({ day, start, end }) => ({ day, start, end }));
+  if (!rows.length) return { times: null, timesUntil: null, hideBeforeEndMin: null };
+  return {
+    times: rows,
+    timesUntil: isDay(timesUntil) ? timesUntil : null,
+    hideBeforeEndMin: Number.isInteger(hideBeforeEndMin) && hideBeforeEndMin >= 0 ? hideBeforeEndMin : null,
+  };
+}
+
 export class Activity {
   constructor(data = {}) {
     this.label = data.label ?? 'Activity';
@@ -94,6 +115,8 @@ export class Activity {
     // block. Absent => a simple activity, exactly as before.
     this.steps = Array.isArray(data.steps) && data.steps.length
       ? data.steps.map(reviveStep) : null;
+
+    Object.assign(this, normaliseTimes(data));
   }
 
   /** Is this a routine - a chain of touchpoints - rather than one block? */
@@ -152,6 +175,11 @@ export class Activity {
       load: this.load ? { ...this.load } : null,
       travelMin: this.travelMin,
       steps: this.steps ? this.steps.map((x) => ({ ...x })) : null,
+      // ⚠️ Written only when set. A new key on every activity would change the
+      // library's hash on every device at once and pause sync.
+      ...(this.times ? { times: this.times.map((t) => ({ ...t })) } : {}),
+      ...(this.timesUntil ? { timesUntil: this.timesUntil } : {}),
+      ...(this.hideBeforeEndMin !== null ? { hideBeforeEndMin: this.hideBeforeEndMin } : {}),
     };
   }
 

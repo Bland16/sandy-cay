@@ -8,6 +8,7 @@ import './ui/styles.css';
 import {
   weekStart as weekStartOf, addDays, letThemGo, dateKey, addException, formatHHMM,
   minutesBetween, sameDay, checkRollover, commitRollover,
+  protectTime, clearProtected,
 } from './core/index.js';
 import { useEngine } from './ui/useEngine.js';
 import { useViewport, readViewport } from './ui/useViewport.js';
@@ -20,7 +21,7 @@ import CalendarPicker from './ui/components/CalendarPicker.jsx';
 import { useCardInteraction } from './ui/useCardInteraction.js';
 import { MIN_DURATION_MIN } from './ui/interaction.js';
 import { backfillCandidates, backfillGap, protectGap, protectSomeRecovery, worthOffering } from './ui/gapActions.js';
-import { fmtDur, DAY_NAMES } from './ui/format.js';
+import { fmtDur, DAY_NAMES, reoptimizedMessage } from './ui/format.js';
 import TopBar from './ui/components/TopBar.jsx';
 import WeekGrid from './ui/components/WeekGrid.jsx';
 import DayView from './ui/components/DayView.jsx';
@@ -462,7 +463,7 @@ export default function App() {
   // Week-level ops.
   const reoptimize = () => {
     const r = mutate((s) => s.autoSchedule({ weekStart }));
-    showToast(`Re-optimized · ${r.placed.length} placed, ${r.warnings.length} flagged`);
+    showToast(reoptimizedMessage(r));
     // §7.3: the notice fires on full autoSchedule runs ONLY, never on a drag,
     // and a fresh run replaces (or clears) whatever the last one said.
     setOverpack(
@@ -614,6 +615,8 @@ export default function App() {
             onWrapUp={wrapUp}
             onWrapReport={wrapReport}
             onBlock={blockDays}
+            onProtect={(span) => { mutate((s) => protectTime(s, span.start, span.end)); showToast('Protected · Re-optimize will leave it alone'); }}
+            onUnprotect={(span) => { mutate((s) => clearProtected(s, span.start)); showToast('No longer protected'); }}
           />
         )}
 
